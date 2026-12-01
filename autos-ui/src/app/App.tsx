@@ -196,7 +196,7 @@ function FormSection({ number, title, description, children }: { number: string;
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("novo");
+  const [screen, setScreen] = useState<Screen>("autos");
   const [autos, setAutos] = useState<Auto[]>([]);
   const [contribuintes, setContribuintes] = useState<Contribuinte[]>([]);
   const [fiscais, setFiscais] = useState<Fiscal[]>([]);
@@ -213,11 +213,13 @@ export default function App() {
 
   function showNotice(message: string) { setNotice(message); window.setTimeout(() => setNotice(""), 4000); }
 
-  async function loadAutos() {
-    const [rows, options] = await Promise.all([
-      api<DbAuto[]>("/api/autos"),
-      api<{ contribuintes: Contribuinte[]; fiscais: Fiscal[] }>("/api/autos/opcoes"),
-    ]);
+  async function loadAutos(perfil = usuario?.perfil) {
+  const rows = await api<DbAuto[]>("/api/autos");
+
+  const options: { contribuintes: Contribuinte[]; fiscais: Fiscal[] } =
+    perfil === "FISCAL"
+      ? await api("/api/autos/opcoes")
+      : { contribuintes: [], fiscais: [] };
     setContribuintes(options.contribuintes || []);
     setFiscais(options.fiscais || []);
 const mapped = (rows || []).map((row) => {
@@ -230,7 +232,13 @@ const mapped = (rows || []).map((row) => {
   );
 
   const documentoOriginal = row.cnpj || row.cpf || documentOf(c);
-  const description = row.descricao_detalhada || "";
+  const descricaoSalva = row.descricao_detalhada || "";
+
+const description = descricaoSalva.startsWith("Descrição: ")
+  ? descricaoSalva
+      .slice("Descrição: ".length)
+      .split(/\n(?=(?:Enquadramento|Base legal|Período da fiscalização|Responsável assinou|Testemunha|Observações):)/)[0]
+  : descricaoSalva;
 
   return {
     id: row.numero_auto || `AUTO-${row.id_auto}`,
@@ -290,7 +298,7 @@ const mapped = (rows || []).map((row) => {
         const session = await api<{ logado: boolean; usuario?: Usuario }>("/api/verificar-sessao");
         if (!session.logado) { window.location.replace("/"); return; }
         if (active) setUsuario(session.usuario || null);
-        await loadAutos();
+await loadAutos(session.usuario?.perfil);
       } catch (error) {
         if (active) showNotice(error instanceof Error ? error.message : "Não foi possível carregar o sistema.");
       } finally { if (active) setLoading(false); }
@@ -305,8 +313,21 @@ const mapped = (rows || []).map((row) => {
       return matches && (statusFilter === "Todos" || item.status === statusFilter);
     });
   }, [autos, query, statusFilter]);
+function navigate(next: Screen) {
+  if (next === "novo" && usuario?.perfil !== "FISCAL") {
+    setScreen("autos");
+    setSidebarOpen(false);
+    setSelectedAuto(null);
+    setEditMode(false);
+    return;
+  }
 
-  function navigate(next: Screen) { setScreen(next); setSidebarOpen(false); setSelectedAuto(null); setEditMode(false); }
+  setScreen(next);
+  setSidebarOpen(false);
+  setSelectedAuto(null);
+  setEditMode(false);
+}
+  
 
   async function handleCreateAuto(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true);
@@ -341,11 +362,6 @@ const mapped = (rows || []).map((row) => {
       showNotice("Adicione até 6 imagens, cada uma com no máximo 2 MB."); setBusy(false); return;
     }
     const prazo = new Date(`${dataInicio}T12:00:00`); prazo.setDate(prazo.getDate() + 15);
-    const detalheCompleto = [
-      `Descrição: ${descricao}`, `Enquadramento: ${tipoInfracao}`, `Base legal: ${baseLegal}`, `Período da fiscalização: ${dataInicio} ${horaInicio} até ${dataFim} ${horaFim}`,
-      `Responsável assinou: ${assinou}`, `Testemunha: ${testemunhaNome || "Não informada"} | Matrícula: ${testemunhaMatricula || "Não informada"}`,
-      observacoes ? `Observações: ${observacoes}` : ""
-    ].filter(Boolean).join("\n");
 
     try {
       const imagensUrls: string[] = [];
@@ -366,7 +382,7 @@ const mapped = (rows || []).map((row) => {
         rua: rua || null,
         numero: numero || null,
         bairro: bairro || null,
-        descricao_detalhada: detalheCompleto,
+        descricao_detalhada: descricao,
         status_processo: "Em Aberto",
         fk_fiscal_matricula: fiscalMatricula,
         nome_contribuinte: String(form.get("nome_contribuinte") || "").trim(),
@@ -394,7 +410,19 @@ const mapped = (rows || []).map((row) => {
   }
 
   async function handleUpdateAuto(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!selectedAuto) return; setBusy(true);
+    event.preventDefault();
+
+    if (
+      usuario?.perfil !== "FISCAL" ||
+      !selectedAuto ||
+      !usuario?.matricula_fiscal ||
+      usuario.matricula_fiscal !== selectedAuto.fiscalMatricula
+    ) {
+      showNotice("Você não tem permissão para editar este auto.");
+      return;
+    }
+
+    setBusy(true);
     const form = new FormData(event.currentTarget);
     const valorBase = String(form.get("valor_base") || "").trim();
 
@@ -423,7 +451,19 @@ const mapped = (rows || []).map((row) => {
 
 
   async function confirmDelete() {
-    if (!deleteTarget) return; setBusy(true);
+    if (!deleteTarget) return;
+
+    if (
+      usuario?.perfil !== "FISCAL" ||
+      !usuario?.matricula_fiscal ||
+      usuario.matricula_fiscal !== deleteTarget.fiscalMatricula
+    ) {
+      showNotice("Você não tem permissão para excluir este auto.");
+      setDeleteTarget(null);
+      return;
+    }
+
+    setBusy(true);
     try {
       await api(`/api/autos/${deleteTarget.id_auto}`, { method: "DELETE" });
       setDeleteTarget(null); setSelectedAuto(null); await loadAutos(); showNotice("Auto de infração excluído com sucesso.");
@@ -436,11 +476,19 @@ const mapped = (rows || []).map((row) => {
     try { await api("/api/logout"); } finally { window.location.replace("/"); }
   }
 
-  const navItems = [
-    { id: "novo" as Screen, label: "Gerenciar autos de infração", icon: FilePlus2 },
-    { id: "autos" as Screen, label: "Pesquisar Autos", icon: Search },
-  ];
-  const podeGerenciarAuto = (auto: Auto) => Boolean(usuario?.matricula_fiscal && usuario.matricula_fiscal === auto.fiscalMatricula);
+ const navItems = [
+  ...(usuario?.perfil === "FISCAL"
+    ? [{ id: "novo" as Screen, label: "Gerenciar autos de infração", icon: FilePlus2 }]
+    : []),
+  { id: "autos" as Screen, label: "Pesquisar Autos", icon: Search },
+];
+
+const podeGerenciarAuto = (auto: Auto) =>
+  Boolean(
+    usuario?.perfil === "FISCAL" &&
+    usuario?.matricula_fiscal &&
+    usuario.matricula_fiscal === auto.fiscalMatricula
+  );
   const activeAutos = autos.filter((item) => !["Arquivado", "Multa Emitida"].includes(item.status)).length;
   const pendingAutos = autos.filter((item) => item.status === "Aguardando Defesa").length;
   const reviewAutos = autos.filter((item) => item.status === "Em Parecer").length;
@@ -459,14 +507,14 @@ const mapped = (rows || []).map((row) => {
         <header className="sticky top-0 z-20 flex h-[70px] items-center border-b border-[#e2e8f0] bg-white px-4 md:px-7"><button onClick={() => setSidebarOpen(true)} className="mr-3 rounded-md border border-[#e2e8f0] bg-white p-2.5 lg:hidden"><Menu size={20} /></button><div><p className="text-base font-bold text-[#1e293b]">Sistema de Gerenciamento de Autos de Infração</p><p className="text-xs text-[#64748b]">Prefeitura Municipal · Gerência de Posturas</p></div><div className="ml-auto flex items-center gap-3"><div className="text-right"><p className="text-[11px] font-semibold uppercase text-[#64748b]">{usuario?.perfil || "Usuário"}</p><p className="text-xs text-[#334155]">{usuario?.matricula_fiscal || usuario?.matricula_admin || usuario?.login || "Sessão ativa"}</p></div><div className="grid h-9 w-9 place-items-center rounded-full bg-[#2563eb] text-sm font-bold text-white">{(usuario?.nome || usuario?.login || "U").slice(0, 1).toUpperCase()}</div><button onClick={logout} className="ml-1 grid h-9 w-9 place-items-center rounded-md border border-[#e2e8f0] text-[#64748b] hover:bg-slate-50 hover:text-[#1b3899]" title="Encerrar sessão"><LogOut size={17} /></button></div></header>
 
         <main className="mx-auto max-w-[1500px] px-4 py-7 md:px-8 md:py-10">
-          {screen === "dashboard" && <div><PageHeading eyebrow="Painel de controle" title="Visão geral" description="Acompanhe os autos cadastrados e a situação dos processos." action={<button onClick={() => navigate("novo")} className="flex h-11 items-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"><Plus size={17} /> Lavrar auto</button>} />
+          {screen === "dashboard" && <div><PageHeading eyebrow="Painel de controle" title="Visão geral" description="Acompanhe os autos cadastrados e a situação dos processos." action={usuario?.perfil === "FISCAL" ? <button onClick={() => navigate("novo")} className="flex h-11 items-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"><Plus size={17} /> Lavrar auto</button> : undefined} />
             <section className="mb-8 grid border-y border-border bg-card sm:grid-cols-2 xl:grid-cols-4">{[{ label: "Autos cadastrados", value: String(autos.length), delta: "Registros no banco de dados", icon: FileText }, { label: "Aguardando defesa", value: String(pendingAutos), delta: "Processos em aberto", icon: Clock3 }, { label: "Em análise", value: String(reviewAutos), delta: "Aguardando julgamento", icon: Gavel }, { label: "Autos ativos", value: String(activeAutos), delta: "Não arquivados ou multados", icon: CircleDollarSign }].map((stat, index) => { const Icon = stat.icon; return <div key={stat.label} className={`relative border-border p-6 ${index < 3 ? "xl:border-r" : ""} ${index % 2 === 0 ? "sm:border-r xl:border-r" : ""}`}><div className="mb-7 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[0.13em] text-muted-foreground">{stat.label}</p><Icon size={18} className="text-primary/65" /></div><p className="font-['Segoe_UI'] text-3xl font-bold tracking-tight">{stat.value}</p><p className="mt-2 text-xs font-semibold text-muted-foreground">{stat.delta}</p></div>; })}</section>
             <div className="grid gap-7 xl:grid-cols-[1fr_340px]"><section className="border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><div><h2 className="font-['Segoe_UI'] text-lg font-bold">Autos recentes</h2><p className="mt-0.5 text-xs text-muted-foreground">Últimos registros encontrados no Supabase</p></div><button onClick={() => navigate("autos")} className="text-xs font-bold text-primary hover:underline">Ver todos</button></div><AutoTable autos={autos.slice(0, 5)} onSelect={setSelectedAuto} /></section><aside className="border border-border bg-card"><div className="border-b border-border px-5 py-4"><h2 className="font-['Segoe_UI'] text-lg font-bold">Resumo operacional</h2><p className="mt-0.5 text-xs text-muted-foreground">Situação atual dos registros</p></div><div className="space-y-4 p-5">{Object.entries(statusToUi).map(([dbStatus, uiStatus]) => <div key={dbStatus} className="flex items-center justify-between gap-3"><span className="text-xs text-muted-foreground">{uiStatus}</span><span className="text-sm font-bold">{autos.filter((a) => a.status === uiStatus).length}</span></div>)}</div><div className="m-5 border-l-2 border-accent bg-secondary p-4"><p className="text-xs font-bold">Dados reais</p><p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Os indicadores e a listagem são carregados da base de dados, não de exemplos demonstrativos.</p></div></aside></div>
           </div>}
 
-          {screen === "autos" && <div><PageHeading eyebrow="Gerenciar auto · GA04" title="Autos de infração" description="Consulte registros por protocolo, CPF/CNPJ, contribuinte, local ou situação." action={<button onClick={() => navigate("novo")} className="flex h-11 items-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground"><Plus size={17} /> Novo auto</button>} /><section className="mb-5 border border-border bg-card p-4 md:p-5"><div className="grid gap-3 md:grid-cols-[minmax(260px,1fr)_220px_auto]"><div className="relative"><Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Protocolo, CPF/CNPJ ou contribuinte" className={`${inputClass} pl-10`} /></div><div className="relative"><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as Status | "Todos")} className={`${inputClass} appearance-none pr-9`}><option>Todos</option>{Object.keys(statusStyle).map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" /></div><button onClick={() => { setQuery(""); setStatusFilter("Todos"); }} className="flex h-11 items-center justify-center gap-2 border border-border px-4 text-sm font-bold hover:bg-muted"><Filter size={16} /> Limpar filtros</button></div></section><section className="border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><p className="text-sm font-bold">{filteredAutos.length} autos encontrados</p><button onClick={() => exportCsv(filteredAutos)} className="text-xs font-bold text-muted-foreground hover:text-primary">Exportar CSV</button></div>{filteredAutos.length ? <AutoTable autos={filteredAutos} onSelect={setSelectedAuto} /> : <div className="py-20 text-center"><Search className="mx-auto mb-4 text-muted-foreground/50" /><p className="font-bold">Nenhum auto encontrado.</p><p className="mt-1 text-sm text-muted-foreground">Revise os critérios e tente novamente.</p></div>}</section></div>}
+          {screen === "autos" && <div><PageHeading title="Autos de infração" description="Consulte registros por protocolo, CPF/CNPJ, contribuinte, local ou situação." action={usuario?.perfil === "FISCAL" ? <button onClick={() => navigate("novo")} className="flex h-11 items-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground"><Plus size={17} /> Novo auto</button> : undefined}/><section className="mb-5 border border-border bg-card p-4 md:p-5"><div className="grid gap-3 md:grid-cols-[minmax(260px,1fr)_220px_auto]"><div className="relative"><Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nº auto, CPF/CNPJ ou contribuinte" className={`${inputClass} pl-10`} /></div><div className="relative"><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as Status | "Todos")} className={`${inputClass} appearance-none pr-9`}><option>Todos</option>{Object.keys(statusStyle).map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" /></div><button onClick={() => { setQuery(""); setStatusFilter("Todos"); }} className="flex h-11 items-center justify-center gap-2 border border-border px-4 text-sm font-bold hover:bg-muted"><Filter size={16} /> Limpar filtros</button></div></section><section className="border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><p className="text-sm font-bold">{filteredAutos.length} autos encontrados</p><button onClick={() => exportCsv(filteredAutos)} className="text-xs font-bold text-muted-foreground hover:text-primary">Exportar CSV</button></div>{filteredAutos.length ? <AutoTable autos={filteredAutos} onSelect={setSelectedAuto} /> : <div className="py-20 text-center"><Search className="mx-auto mb-4 text-muted-foreground/50" /><p className="font-bold">Nenhum auto encontrado.</p><p className="mt-1 text-sm text-muted-foreground">Revise os critérios e tente novamente.</p></div>}</section></div>}
 
-          {screen === "novo" && <div><button onClick={() => navigate("autos")} className="mb-5 flex items-center gap-2 text-xs font-bold text-muted-foreground hover:text-primary"><ArrowLeft size={15} /> Voltar para autos</button><PageHeading eyebrow="Lavratura · GA01" title="Novo auto de infração" description="Preencha os dados do estabelecimento, da fiscalização e da ocorrência." />
+          {screen === "novo" && <div><button onClick={() => navigate("autos")} className="mb-5 flex items-center gap-2 text-xs font-bold text-muted-foreground hover:text-primary"><ArrowLeft size={15} /> Voltar para autos</button><PageHeading title="Novo auto de infração" description="Preencha os dados do estabelecimento, da fiscalização e da ocorrência." />
             <form onSubmit={handleCreateAuto} className="grid gap-6 xl:grid-cols-[1fr_310px]"><div className="space-y-6">
               <FormSection number="00" title="Identificação do auto" description="Informe o número que consta na versão física do documento."><Field label="Número do auto de infração" required><input name="numero_auto" required className={inputClass} placeholder="Digite o número impresso no auto físico" /></Field></FormSection>
               <FormSection
@@ -579,14 +627,7 @@ const mapped = (rows || []).map((row) => {
   >
     <aside className="h-full w-full max-w-[900px] overflow-y-auto bg-background shadow-2xl">
       <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-5 py-4">
-        <div>
-          <p className="font-['Segoe_UI'] text-xs font-bold text-primary">
-            {selectedAuto.id}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Detalhes do auto
-          </p>
-        </div>
+
         <button
           onClick={() => {
             setSelectedAuto(null);
@@ -862,10 +903,10 @@ const mapped = (rows || []).map((row) => {
 }
 
 function AutoTable({ autos, onSelect }: { autos: Auto[]; onSelect: (item: Auto) => void }) {
-  return <div className="overflow-x-auto"><table className="w-full min-w-[860px]"><thead><tr className="border-b border-border bg-muted/60 text-left">{["Protocolo", "Contribuinte", "Infração", "Data", "Situação", ""].map((head, index) => <th key={`${head}-${index}`} className="px-5 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{head}</th>)}</tr></thead><tbody className="divide-y divide-border">{autos.map((item) => <tr key={item.id_auto} onClick={() => onSelect(item)} className="cursor-pointer transition hover:bg-secondary/60"><td className="px-5 py-4 font-['Segoe_UI'] text-xs font-bold text-primary">{item.id}</td><td className="px-5 py-4"><p className="text-sm font-bold">{item.contribuinte}</p><p className="mt-1 font-['Segoe_UI'] text-[10px] text-muted-foreground">{item.documento}</p></td><td className="max-w-[220px] px-5 py-4 text-xs text-foreground/80">{item.infracao}</td><td className="px-5 py-4 text-xs font-semibold">{item.data}</td><td className="px-5 py-4"><StatusBadge status={item.status} /></td><td className="px-5 py-4"><button aria-label={`Abrir ${item.id}`} className="p-2 text-muted-foreground hover:bg-muted hover:text-primary"><MoreHorizontal size={18} /></button></td></tr>)}</tbody></table></div>;
+  return <div className="overflow-x-auto"><table className="w-full min-w-[860px]"><thead><tr className="border-b border-border bg-muted/60 text-left">{["Nº auto", "Contribuinte", "Infração", "Data", "Situação", ""].map((head, index) => <th key={`${head}-${index}`} className="px-5 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{head}</th>)}</tr></thead><tbody className="divide-y divide-border">{autos.map((item) => <tr key={item.id_auto} onClick={() => onSelect(item)} className="cursor-pointer transition hover:bg-secondary/60"><td className="px-5 py-4 font-['Segoe_UI'] text-xs font-bold text-primary">{item.id}</td><td className="px-5 py-4"><p className="text-sm font-bold">{item.contribuinte}</p><p className="mt-1 font-['Segoe_UI'] text-[10px] text-muted-foreground">{item.documento}</p></td><td className="max-w-[220px] px-5 py-4 text-xs text-foreground/80">{item.infracao}</td><td className="px-5 py-4 text-xs font-semibold">{item.data}</td><td className="px-5 py-4"><StatusBadge status={item.status} /></td><td className="px-5 py-4"><button aria-label={`Abrir ${item.id}`} className="p-2 text-muted-foreground hover:bg-muted hover:text-primary"><MoreHorizontal size={18} /></button></td></tr>)}</tbody></table></div>;
 }
 function exportCsv(autos: Auto[]) {
-  const rows = [["Protocolo", "Contribuinte", "Documento", "Infracao", "Data", "Local", "Fiscal", "Status"], ...autos.map((a) => [a.id, a.contribuinte, a.documento, a.infracao, a.data, a.local, a.fiscal, a.status])];
+  const rows = [["Nº auto", "Contribuinte", "Documento", "Infracao", "Data", "Local", "Fiscal", "Status"], ...autos.map((a) => [a.id, a.contribuinte, a.documento, a.infracao, a.data, a.local, a.fiscal, a.status])];
   const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(";")).join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }); const url = URL.createObjectURL(blob); const anchor = document.createElement("a"); anchor.href = url; anchor.download = "autos-de-infracao.csv"; anchor.click(); URL.revokeObjectURL(url);
 }
