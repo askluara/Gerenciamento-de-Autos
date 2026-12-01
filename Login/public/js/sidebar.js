@@ -2,8 +2,9 @@
     const CACHE_KEY = 'sigai-sidebar-permissions-v2';
     const grupos = [
         ['Autos de Infração', null, [
-            ['/home', 'Dashboard', 'fa-house', 'dashboard']
-        ]],
+    ['/home', 'Dashboard', 'fa-house', 'dashboard'],
+    ['/autos-ui/', 'Autos', 'fa-file-lines', 'autos']
+]],
         ['Fiscais', 'fiscais', [
             ['/cadastro-fiscal/Cadastro-fiscal.html', 'Cadastrar Fiscal', 'fa-user-plus', 'cadastrar'],
             ['/cadastro-fiscal/pesquisar-fiscal.html', 'Pesquisar Fiscais', 'fa-user-gear', 'pesquisar'],

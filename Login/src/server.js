@@ -93,8 +93,8 @@ function obterPermissoes(usuario) {
 // ==========================================
 // 1. Arquivos globais e Login (public na raiz do Login)
 const autosUiBuild = path.join(__dirname, '../public/autos-ui');
-app.get('/autos-ui', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), (req, res) => res.redirect('/autos-ui/'));
-app.use('/autos-ui', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), express.static(autosUiBuild));
+
+app.use('/autos-ui', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), express.static(autosUiBuild));
 
 app.use(express.static(path.join(__dirname, '../public')));
 
@@ -540,7 +540,7 @@ const STATUS_PROCESSO_VALIDOS = [
     'Encerrado com Multa', 'Arquivado', 'Não Apresentou'
 ];
 
-app.get('/api/autos/opcoes', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
+app.get('/api/autos/opcoes', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), async (req, res) => {
     try {
         const [contribuintes, fiscais] = await Promise.all([
             supabase.from('contribuinte').select('id_contribuinte,nome,cpf,cnpj,tipo').order('nome'),
@@ -555,7 +555,7 @@ app.get('/api/autos/opcoes', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRAD
     }
 });
 
-app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
+app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), async (req, res) => {
     try {
         let consulta = supabase.from('auto_infracao').select(`
             *,
