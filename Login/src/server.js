@@ -89,13 +89,10 @@ function obterPermissoes(usuario) {
     return {
         fiscais: ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil),
         infracoes: ['FISCAL', 'ADMINISTRADOR'].includes(perfil),
-<<<<<<< HEAD
         pareceres: ['FISCAL', 'COORDENADOR', 'ADMINISTRADOR'].includes(perfil),
         gerirPareceres: podeGerirPareceres,
-        multas: ['FISCAL', 'ADMINISTRADOR'].includes(perfil)
-=======
+        multas: ['FISCAL', 'ADMINISTRADOR'].includes(perfil),
         defesas: ['ANALISTA', 'ADMINISTRADOR'].includes(perfil)
->>>>>>> 69e2223c361ca3cd3f9b78619572d2400b09b53e
     };
 }
 
@@ -149,7 +146,6 @@ app.get('/cadastro-infracao/editar_excluir_infracao.html', protegerRota, protege
 app.use('/cadastro-infracao/css', express.static(path.join(publicInfracoes, 'css')));
 app.use('/cadastro-infracao/js', express.static(path.join(publicInfracoes, 'js')));
 
-<<<<<<< HEAD
 // 4. Módulo de Pareceres
 const publicPareceres = path.join(__dirname, '../../parecer_auto/public');
 const publicPareceresHtml = path.join(publicPareceres, 'html');
@@ -187,7 +183,8 @@ app.get('/gerenciar-multa/multas.html', protegerRota, protegerPerfil('FISCAL', '
 });
 app.use('/gerenciar-multa/css', express.static(path.join(publicMultas, 'css')));
 app.use('/gerenciar-multa/js', express.static(path.join(publicMultas, 'js')));
-=======
+
+// 6. Módulo de Defesas
 const publicDefesas = path.join(__dirname, '../../cadastro-defesa/public');
 app.get(['/cadastro-defesa/registrar', '/cadastro-defesa/gerenciar'],
     protegerRota, protegerPerfil('ANALISTA', 'ADMINISTRADOR'), (req, res) => {
@@ -195,8 +192,6 @@ app.get(['/cadastro-defesa/registrar', '/cadastro-defesa/gerenciar'],
     });
 app.use('/cadastro-defesa/assets', express.static(path.join(publicDefesas, 'assets')));
 
-
->>>>>>> 69e2223c361ca3cd3f9b78619572d2400b09b53e
 
 // ==========================================
 // ROTAS DE PÁGINAS GERAIS
