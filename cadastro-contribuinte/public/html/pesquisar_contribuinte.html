@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pesquisar Contribuintes | SIGAI</title>
+    <link rel="stylesheet" href="/css/home.css">
+    <link rel="stylesheet" href="/cadastro-fiscal/css/Cadastro-fiscal.css">
+    <link rel="stylesheet" href="/css/notificacoes.css">
+    <link rel="stylesheet" href="/cadastro-contribuinte/css/contribuinte.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body data-fiscal-page="pesquisar-contribuinte">
+    <div class="main-container">
+        <div class="content-wrapper">
+            <div class="fiscal-page-heading">
+                <span class="fiscal-heading-icon" aria-hidden="true">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </span>
+                <div>
+                    <h2>Pesquisar Contribuintes</h2>
+                    <p>Consulte contribuintes cadastrados e verifique o histórico de infrações (reincidência)</p>
+                </div>
+            </div>
+
+            <section class="fiscal-card">
+                <header class="fiscal-card-header">
+                    <h3>Filtros de Pesquisa</h3>
+                </header>
+                <div class="fiscal-card-body">
+                    <form id="form-pesquisa-contribuinte">
+                        <div class="fiscal-form-grid is-three-column">
+                            <div class="fiscal-field">
+                                <label for="filtro-termo">CPF, CNPJ ou Nome / Razão Social</label>
+                                <input type="search" id="filtro-termo" maxlength="100" autocomplete="off" placeholder="Digite nome, CPF ou CNPJ...">
+                            </div>
+                            <div class="fiscal-field">
+                                <label for="filtro-tipo">Tipo</label>
+                                <select id="filtro-tipo">
+                                    <option value="">Todos</option>
+                                    <option value="Fisico">Pessoa Física (CPF)</option>
+                                    <option value="Juridico">Pessoa Jurídica (CNPJ)</option>
+                                </select>
+                            </div>
+                            <div class="fiscal-field">
+                                <label for="filtro-status">Situação</label>
+                                <select id="filtro-status">
+                                    <option value="">Todas</option>
+                                    <option value="ativo">Ativo</option>
+                                    <option value="inativo">Inativo</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="contribuinte-acoes">
+                            <button type="button" class="fiscal-button" id="btn-limpar-filtros">Limpar</button>
+                            <button type="submit" class="fiscal-button is-primary" id="btn-pesquisar">Pesquisar</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <section class="fiscal-card" style="margin-top: 20px;">
+                <header class="fiscal-card-header">
+                    <h3>Resultados da Consulta</h3>
+                </header>
+                <div class="fiscal-card-body">
+                    <p id="status-pesquisa" class="fiscal-helper-text" role="status" aria-live="polite"></p>
+                    <div class="fiscal-table-wrap">
+                        <table class="fiscal-table">
+                            <caption class="sr-only">Contribuintes encontrados, com situação e quantidade de infrações registradas</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nome / Razão Social</th>
+                                    <th scope="col">Tipo</th>
+                                    <th scope="col">CPF / CNPJ</th>
+                                    <th scope="col">Endereço</th>
+                                    <th scope="col">Infrações Registradas</th>
+                                    <th scope="col">Situação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabela-contribuintes" aria-busy="false"></tbody>
+                        </table>
+                    </div>
+                    <nav id="paginacao" class="contribuinte-paginacao" aria-label="Paginação dos resultados"></nav>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="/js/sidebar.js"></script>
+    <script src="/js/formatadores.js"></script>
+    <script src="/js/modal.js"></script>
+    <script src="/cadastro-contribuinte/js/contribuinte_layout.js"></script>
+    <script src="/cadastro-contribuinte/js/contribuinte_utils.js"></script>
+    <script src="/cadastro-contribuinte/js/pesquisar_contribuinte.js"></script>
+</body>
+</html>

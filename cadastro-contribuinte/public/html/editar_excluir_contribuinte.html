@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editar e Excluir Contribuinte | SIGAI</title>
+    <link rel="stylesheet" href="/css/home.css">
+    <link rel="stylesheet" href="/cadastro-fiscal/css/Cadastro-fiscal.css">
+    <link rel="stylesheet" href="/css/notificacoes.css">
+    <link rel="stylesheet" href="/cadastro-contribuinte/css/contribuinte.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body data-fiscal-page="editar-contribuinte">
+    <div class="main-container">
+        <div class="content-wrapper">
+            <div class="fiscal-page-heading">
+                <span class="fiscal-heading-icon" aria-hidden="true">
+                    <i class="fa-solid fa-user-pen"></i>
+                </span>
+                <div>
+                    <h2>Gerenciar Contribuintes</h2>
+                    <p>Selecione um contribuinte para editar seus dados, inativar ou excluir</p>
+                </div>
+            </div>
+
+            <p id="aviso-permissao" class="contribuinte-aviso" role="alert" hidden>
+                Somente administradores podem editar, inativar ou excluir contribuintes. Você pode apenas consultar os dados.
+            </p>
+
+            <section class="fiscal-card">
+                <header class="fiscal-card-header">
+                    <h3>Localizar Contribuinte</h3>
+                </header>
+                <div class="fiscal-card-body">
+                    <div class="fiscal-inline-search">
+                        <div class="fiscal-field fiscal-search-field">
+                            <label for="busca-termo" class="sr-only">Buscar por nome, CPF ou CNPJ</label>
+                            <input type="search" id="busca-termo" maxlength="100" autocomplete="off" placeholder="Buscar por nome, CPF ou CNPJ...">
+                        </div>
+                        <button type="button" class="fiscal-button is-primary" id="btn-buscar">Pesquisar</button>
+                    </div>
+                    <p id="status-lista" class="fiscal-helper-text" role="status" aria-live="polite">Clique em um contribuinte da tabela abaixo para carregar os dados.</p>
+
+                    <div class="fiscal-table-wrap" style="margin-top: 12px;">
+                        <table class="fiscal-table">
+                            <caption class="sr-only">Contribuintes cadastrados</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nome / Razão Social</th>
+                                    <th scope="col">CPF / CNPJ</th>
+                                    <th scope="col">Infrações</th>
+                                    <th scope="col">Situação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabela-editar-contribuintes" aria-busy="false"></tbody>
+                        </table>
+                    </div>
+                    <nav id="paginacao" class="contribuinte-paginacao" aria-label="Paginação dos resultados"></nav>
+                </div>
+            </section>
+
+            <section class="fiscal-card" id="card-edicao" hidden style="margin-top: 20px;">
+                <header class="fiscal-card-header">
+                    <h3>Dados do Contribuinte Selecionado</h3>
+                </header>
+                <div class="fiscal-form-section">
+                    <p id="aviso-inativo" class="contribuinte-aviso" role="status" hidden>
+                        Contribuinte inativo: reative-o para poder editar os dados.
+                    </p>
+                    <p id="aviso-autos" class="contribuinte-aviso" role="status" hidden></p>
+
+                    <form id="formEditarContribuinte" novalidate>
+                        <input type="hidden" id="edit-id">
+                        <fieldset id="campos-edicao" class="contribuinte-fieldset">
+                            <legend class="sr-only">Dados cadastrais do contribuinte</legend>
+                            <div class="fiscal-form-grid is-three-column">
+                                <div class="fiscal-field">
+                                    <label for="edit-tipo">Tipo <span class="required" aria-hidden="true">*</span></label>
+                                    <select id="edit-tipo" required autocomplete="off">
+                                        <option value="Fisico">Pessoa Física (CPF)</option>
+                                        <option value="Juridico">Pessoa Jurídica (CNPJ)</option>
+                                    </select>
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-documento" id="edit-label-documento">CPF <span class="required" aria-hidden="true">*</span></label>
+                                    <input type="text" id="edit-documento" required inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00">
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-nome" id="edit-label-nome">Nome Completo <span class="required" aria-hidden="true">*</span></label>
+                                    <input type="text" id="edit-nome" required maxlength="150" autocomplete="off">
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-cep">CEP <span class="required" aria-hidden="true">*</span></label>
+                                    <input type="text" id="edit-cep" required inputmode="numeric" maxlength="9" autocomplete="off" aria-describedby="edit-cep-feedback" placeholder="00000-000">
+                                    <p id="edit-cep-feedback" class="contribuinte-feedback" role="status" aria-live="polite"></p>
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-rua">Endereço <span class="required" aria-hidden="true">*</span></label>
+                                    <input type="text" id="edit-rua" required maxlength="150" autocomplete="off">
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-numero">Número</label>
+                                    <input type="text" id="edit-numero" maxlength="20" autocomplete="off">
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-bairro">Bairro</label>
+                                    <input type="text" id="edit-bairro" maxlength="100" autocomplete="off">
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-email">E-mail</label>
+                                    <input type="email" id="edit-email" maxlength="150" autocomplete="off">
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-telefone">Telefone</label>
+                                    <input type="text" id="edit-telefone" data-mask="telefone" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="(77) 99999-9999">
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <div class="contribuinte-acoes is-entre">
+                            <div class="contribuinte-acoes-grupo">
+                                <button type="button" class="fiscal-button" id="btn-inativar-ativar">Inativar Contribuinte</button>
+                                <button type="button" class="fiscal-button contribuinte-botao-perigo" id="btn-excluir">Excluir Contribuinte</button>
+                            </div>
+                            <button type="submit" class="fiscal-button is-primary" id="btn-salvar-edicao">Salvar Alterações</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="/js/sidebar.js"></script>
+    <script src="/js/formatadores.js"></script>
+    <script src="/js/modal.js"></script>
+    <script src="/cadastro-contribuinte/js/contribuinte_layout.js"></script>
+    <script src="/cadastro-contribuinte/js/contribuinte_utils.js"></script>
+    <script src="/cadastro-contribuinte/js/editar_excluir_contribuinte.js"></script>
+</body>
+</html>
