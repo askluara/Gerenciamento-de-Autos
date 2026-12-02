@@ -13,8 +13,6 @@ const session = require('express-session');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json({ limit: '20mb' }));
-app.use(express.urlencoded({ extended: true }));
 
 // Configurações Legadas do Supabase para o CRUD de Infrações (via fetch)
 const SUPABASE_URL_INFRACOES = `${process.env.SUPABASE_URL}/rest/v1/infracao`;
@@ -60,6 +58,7 @@ function normalizarPerfil(usuario) {
         .trim()
         .toUpperCase();
     if (perfil.includes('ADMIN')) return 'ADMINISTRADOR';
+    if (perfil.includes('ANALISTA') || usuario?.matricula_analista) return 'ANALISTA';
     if (perfil.includes('COORDENADOR')) return 'COORDENADOR';
     if (perfil.includes('FISCAL')) return 'FISCAL';
     if (usuario?.matricula_admin) return 'ADMINISTRADOR';
@@ -80,15 +79,23 @@ function protegerPerfil(...perfisPermitidos) {
     };
 }
 
+app.use('/api/defesas', require('../../cadastro-defesa/Index')(supabase, protegerPerfil));
+app.use(express.json({ limit: '20mb' }));
+app.use(express.urlencoded({ extended: true }));
+
 function obterPermissoes(usuario) {
     const perfil = usuario?.perfil;
     const podeGerirPareceres = ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil);
     return {
         fiscais: ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil),
         infracoes: ['FISCAL', 'ADMINISTRADOR'].includes(perfil),
+<<<<<<< HEAD
         pareceres: ['FISCAL', 'COORDENADOR', 'ADMINISTRADOR'].includes(perfil),
         gerirPareceres: podeGerirPareceres,
         multas: ['FISCAL', 'ADMINISTRADOR'].includes(perfil)
+=======
+        defesas: ['ANALISTA', 'ADMINISTRADOR'].includes(perfil)
+>>>>>>> 69e2223c361ca3cd3f9b78619572d2400b09b53e
     };
 }
 
@@ -97,8 +104,8 @@ function obterPermissoes(usuario) {
 // ==========================================
 // 1. Arquivos globais e Login (public na raiz do Login)
 const autosUiBuild = path.join(__dirname, '../public/autos-ui');
-app.get('/autos-ui', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), (req, res) => res.redirect('/autos-ui/'));
-app.use('/autos-ui', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), express.static(autosUiBuild));
+
+app.use('/autos-ui', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), express.static(autosUiBuild));
 
 app.use(express.static(path.join(__dirname, '../public')));
 
@@ -142,6 +149,7 @@ app.get('/cadastro-infracao/editar_excluir_infracao.html', protegerRota, protege
 app.use('/cadastro-infracao/css', express.static(path.join(publicInfracoes, 'css')));
 app.use('/cadastro-infracao/js', express.static(path.join(publicInfracoes, 'js')));
 
+<<<<<<< HEAD
 // 4. Módulo de Pareceres
 const publicPareceres = path.join(__dirname, '../../parecer_auto/public');
 const publicPareceresHtml = path.join(publicPareceres, 'html');
@@ -179,6 +187,16 @@ app.get('/gerenciar-multa/multas.html', protegerRota, protegerPerfil('FISCAL', '
 });
 app.use('/gerenciar-multa/css', express.static(path.join(publicMultas, 'css')));
 app.use('/gerenciar-multa/js', express.static(path.join(publicMultas, 'js')));
+=======
+const publicDefesas = path.join(__dirname, '../../cadastro-defesa/public');
+app.get(['/cadastro-defesa/registrar', '/cadastro-defesa/gerenciar'],
+    protegerRota, protegerPerfil('ANALISTA', 'ADMINISTRADOR'), (req, res) => {
+        res.sendFile(path.join(publicDefesas, 'index.html'));
+    });
+app.use('/cadastro-defesa/assets', express.static(path.join(publicDefesas, 'assets')));
+
+
+>>>>>>> 69e2223c361ca3cd3f9b78619572d2400b09b53e
 
 // ==========================================
 // ROTAS DE PÁGINAS GERAIS
@@ -248,6 +266,11 @@ app.post('/api/login', async(req, res) => {
         }
 
         const credenciais = respostas.flatMap(r => r.data || []);
+        if (!credenciais.length) {
+            const { data, error } = await buscar('matricula_analista');
+            if (error && error.code !== '42703') throw error;
+            credenciais.push(...(data || []));
+        }
 
         if (credenciais.length > 0) {
             // Não envia o hash/senha para a sessão nem para o front
@@ -726,7 +749,7 @@ const STATUS_PROCESSO_VALIDOS = [
     'Encerrado com Multa', 'Arquivado', 'Não Apresentou'
 ];
 
-app.get('/api/autos/opcoes', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
+app.get('/api/autos/opcoes', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), async (req, res) => {
     try {
         const [contribuintes, fiscais] = await Promise.all([
             supabase.from('contribuinte').select('id_contribuinte,nome,cpf,cnpj,tipo').order('nome'),
