@@ -62,7 +62,10 @@ begin
     end if;
 
     if p_acao in ('ativar', 'inativar') then
-        update public.defesa set ativa = (p_acao = 'ativar') where id_defesa = defesa_id;
+        update public.defesa set
+            ativa = (p_acao = 'ativar'),
+            status_defesa_enum = case when p_acao = 'ativar' then 'Em Análise' else 'Inativa' end
+        where id_defesa = defesa_id;
         if p_acao = 'ativar' then
             update public.auto_infracao set status_processo = 'Em Análise', prazo_cobranca_suspenso = true
             where id_auto = auto_id;
@@ -106,11 +109,11 @@ begin
     if p_acao = 'cadastrar' then
         insert into public.defesa (
             id_defesa, fk_auto_infracao_id_auto, data_envio, observacoes,
-            documento_nome, documento_conteudo, fora_prazo
+            documento_nome, documento_conteudo, fora_prazo, ativa, status_defesa_enum
         )
         values (
             gen_random_uuid()::text, auto_id, protocolo, p_dados->>'observacoes',
-            nome_arquivo, arquivo, fora
+            nome_arquivo, arquivo, fora, true, 'Em Análise'
         )
         returning id_defesa into defesa_id;
         update public.auto_infracao set status_processo = 'Em Análise', prazo_cobranca_suspenso = true
@@ -135,3 +138,16 @@ grant execute on function public.gd_gravar(text, text, jsonb, text) to service_r
 
 notify pgrst, 'reload schema';
 commit;
+
+alter table public.defesa add column if not exists ativa boolean not null default true;
+alter table public.defesa add column if not exists status_defesa_enum text;
+
+update public.defesa d
+set status_defesa_enum = case
+    when d.ativa = false then 'Inativa'
+    when d.status_defesa_enum is not null and btrim(d.status_defesa_enum) <> '' then d.status_defesa_enum
+    else 'Em Análise'
+end
+where d.status_defesa_enum is null or btrim(d.status_defesa_enum) = '' or d.ativa = false;
+
+alter table public.defesa alter column status_defesa_enum set default 'Em Análise';

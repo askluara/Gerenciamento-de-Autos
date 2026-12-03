@@ -364,7 +364,7 @@ async function buscarParecerCompleto(id) {
         id_auto: auto?.id_auto || data.fk_auto_infracao_id_auto,
         numero_auto: auto?.numero_auto || '',
         descricao_infracao: auto?.descricao_detalhada || '',
-        contribuinte: contribuinte?.nome || contribuinte?.razao_social || 'Não informado',
+        contribuinte: contribuente?.nome || contribuinte?.razao_social || 'Não informado',
         documento: contribuinte?.cpf || contribuinte?.cnpj || ''
     };
 }
@@ -391,7 +391,7 @@ app.get('/api/pareceres', protegerRota, async (req, res) => {
                 id_auto: auto?.id_auto || item.fk_auto_infracao_id_auto,
                 numero_auto: auto?.numero_auto || '',
                 descricao_infracao: auto?.descricao_detalhada || '',
-                contribuinte: contribuinte?.nome || contribuinte?.razao_social || 'Não informado',
+                contribuinte: contribuente?.nome || contribuinte?.razao_social || 'Não informado',
                 documento: contribuinte?.cpf || contribuinte?.cnpj || ''
             };
         });
@@ -426,6 +426,11 @@ app.post('/api/pareceres', protegerRota, protegerPerfil('ADMINISTRADOR', 'COORDE
         const { data: criado, error } = await supabase.from('parecer').insert(registro).select('id_parecer').single();
         if (error) throw error;
         await supabase.from('auto_infracao').update({ status_processo: 'Em Julgamento' }).eq('id_auto', id_auto);
+        const statusDefesa = String(decisao).trim() === 'Procedente' ? 'Indeferida' : 'Deferida';
+        await supabase.from('defesa')
+            .update({ status_defesa_enum: statusDefesa })
+            .eq('fk_auto_infracao_id_auto', id_auto)
+            .eq('ativa', true);
         return res.status(201).json(await buscarParecerCompleto(criado.id_parecer));
     } catch (error) {
         console.error('Erro ao cadastrar parecer:', error);
@@ -442,7 +447,15 @@ app.patch('/api/pareceres/:id', protegerRota, protegerPerfil('ADMINISTRADOR', 'C
         const { data, error } = await supabase.from('parecer').update(atualizacao).eq('id_parecer', id).select('id_parecer').maybeSingle();
         if (error) throw error;
         if (!data) return res.status(404).json({ mensagem: 'Parecer não encontrado ou não cadastrado no sistema.' });
-        return res.json(await buscarParecerCompleto(id));
+        const atual = await buscarParecerCompleto(id);
+        if (atual?.id_auto) {
+            const statusDefesa = String(decisao).trim() === 'Procedente' ? 'Indeferida' : 'Deferida';
+            await supabase.from('defesa')
+                .update({ status_defesa_enum: statusDefesa })
+                .eq('fk_auto_infracao_id_auto', atual.id_auto)
+                .eq('ativa', true);
+        }
+        return res.json(atual);
     } catch (error) {
         console.error('Erro ao editar parecer:', error);
         return res.status(400).json({ mensagem: error.message || 'Não foi possível editar o parecer.' });
@@ -463,6 +476,10 @@ app.patch('/api/pareceres/:id/cancelar', protegerRota, protegerPerfil('ADMINISTR
         if (error) throw error;
         if (!data) return res.status(404).json({ mensagem: 'Parecer não encontrado ou não cadastrado no sistema.' });
         await supabase.from('auto_infracao').update({ status_processo: 'Em Aberto' }).eq('id_auto', atual.id_auto);
+        await supabase.from('defesa')
+            .update({ status_defesa_enum: 'Em Análise' })
+            .eq('fk_auto_infracao_id_auto', atual.id_auto)
+            .eq('ativa', true);
         return res.json({ mensagem: 'Parecer cancelado e auto retornou para aguardando parecer.', parecer: await buscarParecerCompleto(id) });
     } catch (error) {
         console.error('Erro ao cancelar parecer:', error);
@@ -1172,7 +1189,7 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
         const multasFormatadas = (data || []).map(m => {
             const auto = Array.isArray(m.auto_infracao) ? m.auto_infracao[0] : m.auto_infracao;
             const contrib = auto?.contribuinte
-                ? (Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte)
+                ? (Array.isArray(auto.contribuinte) ? auto.contribuente[0] : auto.contribuente)
                 : null;
 
             return {

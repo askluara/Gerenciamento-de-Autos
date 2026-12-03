@@ -8,7 +8,19 @@ alter table public.defesa
     add column if not exists observacoes text,
     add column if not exists documento_nome text,
     add column if not exists documento_conteudo bytea,
-    add column if not exists fora_prazo boolean not null default false;
+    add column if not exists fora_prazo boolean not null default false,
+    add column if not exists ativa boolean not null default true,
+    add column if not exists status_defesa_enum text;
+
+update public.defesa d
+set status_defesa_enum = case
+    when d.ativa = false then 'Inativa'
+    when d.status_defesa_enum is not null and btrim(d.status_defesa_enum) <> '' then d.status_defesa_enum
+    else 'Em Análise'
+end
+where d.status_defesa_enum is null or btrim(d.status_defesa_enum) = '' or d.ativa = false;
+
+alter table public.defesa alter column status_defesa_enum set default 'Em Análise';
 
 create index if not exists gd_defesa_auto_idx on public.defesa (fk_auto_infracao_id_auto);
 create index if not exists gd_parecer_auto_idx on public.parecer (fk_auto_infracao_id_auto);
@@ -183,11 +195,11 @@ begin
     if p_acao = 'cadastrar' then
         insert into public.defesa (
             id_defesa, fk_auto_infracao_id_auto, data_envio, observacoes,
-            documento_nome, documento_conteudo, fora_prazo
+            documento_nome, documento_conteudo, fora_prazo, ativa, status_defesa_enum
         )
         values (
             gen_random_uuid()::text, auto_id, protocolo, p_dados->>'observacoes',
-            nome_arquivo, arquivo, fora
+            nome_arquivo, arquivo, fora, true, 'Em Análise'
         )
         returning id_defesa into defesa_id;
         update public.auto_infracao set status_processo = 'Em Análise', prazo_cobranca_suspenso = true
