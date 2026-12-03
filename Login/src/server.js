@@ -352,7 +352,7 @@ async function buscarParecerCompleto(id) {
     if (!data) return null;
 
     const auto = Array.isArray(data.auto) ? data.auto[0] : data.auto;
-    const contribuinte = Array.isArray(auto?.contribuente) ? auto.contribuente[0] : auto?.contribuente;
+    const contribuinte = Array.isArray(auto?.contribuinte) ? auto.contribuinte[0] : auto?.contribuinte;
 
     return {
         id_parecer: data.id_parecer,
@@ -364,7 +364,7 @@ async function buscarParecerCompleto(id) {
         id_auto: auto?.id_auto || data.fk_auto_infracao_id_auto,
         numero_auto: auto?.numero_auto || '',
         descricao_infracao: auto?.descricao_detalhada || '',
-        contribuinte: contribuente?.nome || contribuinte?.razao_social || 'Não informado',
+        contribuinte: contribuinte?.nome || contribuinte?.razao_social || 'Não informado',
         documento: contribuinte?.cpf || contribuinte?.cnpj || ''
     };
 }
@@ -379,7 +379,7 @@ app.get('/api/pareceres', protegerRota, async (req, res) => {
 
         const resultado = (data || []).map(item => {
             const auto = Array.isArray(item.auto) ? item.auto[0] : item.auto;
-            const contribuinte = Array.isArray(auto?.contribuente) ? auto.contribuente[0] : auto?.contribuente;
+            const contribuinte = Array.isArray(auto?.contribuinte) ? auto.contribuinte[0] : auto?.contribuinte;
 
             return {
                 id_parecer: item.id_parecer,
@@ -391,7 +391,7 @@ app.get('/api/pareceres', protegerRota, async (req, res) => {
                 id_auto: auto?.id_auto || item.fk_auto_infracao_id_auto,
                 numero_auto: auto?.numero_auto || '',
                 descricao_infracao: auto?.descricao_detalhada || '',
-                contribuinte: contribuente?.nome || contribuinte?.razao_social || 'Não informado',
+                contribuinte: contribuinte?.nome || contribuinte?.razao_social || 'Não informado',
                 documento: contribuinte?.cpf || contribuinte?.cnpj || ''
             };
         });
@@ -513,13 +513,13 @@ app.get('/api/dashboard/recentes', protegerRota, async(req, res) => {
     try {
         const { data: autos, error } = await supabase
             .from('auto_infracao')
-            .select(`id_auto, numero_auto, data_auto, status_processo, contribuinte:fk_contribuinte_id_contribuente (nome, cpf, cnpj), infracao (tipo, descricao)`)
+            .select(`id_auto, numero_auto, data_auto, status_processo, contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj), infracao (tipo, descricao)`)
             .order('data_auto', { ascending: false }).limit(5);
 
         if (error) throw error;
 
         const autosFormatados = autos.map(item => {
-            const contrib = Array.isArray(item.contribuente) ? item.contribuente[0] : item.contribuente;
+            const contrib = Array.isArray(item.contribuinte) ? item.contribuinte[0] : item.contribuinte;
             const inf = Array.isArray(item.infracao) ? item.infracao[0] : item.infracao;
             return {
                 protocolo: item.numero_auto || item.id_auto,
@@ -772,7 +772,7 @@ const STATUS_PROCESSO_VALIDOS = [
 app.get('/api/autos/opcoes', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), async (req, res) => {
     try {
         const [contribuintes, fiscais] = await Promise.all([
-            supabase.from('contribuinte').select('id_contribuinte,nome,cpf,cnpj,tipo').order('nome'),
+            supabase.from('contribuinte').select('id_contribuinte,nome,razao_social,cpf,cnpj,tipo').order('nome'),
             supabase.from('fiscal').select('matricula_fiscal,nome').order('nome')
         ]);
         if (contribuintes.error) throw contribuintes.error;
@@ -823,7 +823,7 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
         // Formata os dados unificando os relacionamentos para o frontend
         const resultado = (data || []).map(auto => {
             const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
-            const contrib = Array.isArray(auto.contribuente) ? auto.contribuente[0] : auto.contribuente;
+            const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
             const fisc = Array.isArray(auto.fiscal) ? auto.fiscal[0] : auto.fiscal;
             const defesa = defesasPorAuto.get(auto.id_auto);
             const statusDefesa = normalizarStatusTexto(defesa?.status_defesa_enum);
@@ -951,6 +951,21 @@ async function localizarOuCriarContribuinte(payload) {
     return { id: data.id_contribuinte, criado: true };
 }
 
+async function resolverContribuinte(payload) {
+    const idSelecionado = payload.fk_contribuinte_id_contribuinte;
+    if (idSelecionado) {
+        const { data: existente, error } = await supabase.from('contribuinte')
+            .select('id_contribuinte')
+            .eq('id_contribuinte', idSelecionado)
+            .maybeSingle();
+        if (error) throw error;
+        if (!existente) throw new Error('O contribuinte selecionado não foi encontrado no cadastro.');
+        return { id: existente.id_contribuinte, criado: false };
+    }
+
+    return localizarOuCriarContribuinte(payload);
+}
+
 function camposAuto(payload) {
     const permitidos = ['numero_auto','data_auto','prazo_defesa','local_ocorrencia','descricao_detalhada','assinatura_autuado','url_auto','status_processo','base_legal','cnae','nome_fantasia','inicio_fiscalizacao','fim_fiscalizacao','responsavel_assinou','testemunha_nome','testemunha_matricula','observacoes','imagens_urls'];
     const resultado = {};
@@ -973,7 +988,7 @@ async function buscarAutoCompleto(idAuto) {
     if (error || !auto) return null;
 
     const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
-    const contrib = Array.isArray(auto.contribuente) ? auto.contribuente[0] : auto.contribuente;
+    const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
     const fisc = Array.isArray(auto.fiscal) ? auto.fiscal[0] : auto.fiscal;
 
     return {
@@ -1011,7 +1026,7 @@ if (valorUfms !== null && (!Number.isInteger(valorUfms) || valorUfms < 0)) {
         mensagem: 'O valor da multa deve ser um número inteiro positivo, informado em UFMS.'
     });
 }
-        const contribuinte = await localizarOuCriarContribuinte(body);
+        const contribuinte = await resolverContribuinte(body);
         const contribuinteId = contribuinte.id;
         const auto = {
             ...camposAuto(body),
@@ -1137,7 +1152,7 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 numero_auto,
                 data_auto,
                 status_processo,
-                contribuinte:fk_contribuinte_id_contribuente (nome, cpf, cnpj),
+                contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
                 infracao:infracao!fk_auto_infracao_id_auto (descricao, tipo, valor_base)
             `)
             .not('status_processo', 'in', '("Encerrado com Multa","Arquivado")')
@@ -1146,7 +1161,7 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
         if (error) throw error;
 
         const pendentes = (data || []).map(auto => {
-            const contrib = Array.isArray(auto.contribuente) ? auto.contribuente[0] : auto.contribuente;
+            const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
             const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
             const ufms = parseInt(inf?.valor_base || 0);
 
@@ -1189,7 +1204,7 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
         const multasFormatadas = (data || []).map(m => {
             const auto = Array.isArray(m.auto_infracao) ? m.auto_infracao[0] : m.auto_infracao;
             const contrib = auto?.contribuinte
-                ? (Array.isArray(auto.contribuinte) ? auto.contribuente[0] : auto.contribuente)
+                ? (Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte)
                 : null;
 
             return {
