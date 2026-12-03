@@ -1,0 +1,242 @@
+/* Estilos exclusivos do módulo de Contribuintes (complementam Cadastro-fiscal.css) */
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* Ações dos formulários */
+.contribuinte-acoes {
+    margin-top: 20px;
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+.contribuinte-acoes.is-entre {
+    justify-content: space-between;
+}
+
+.contribuinte-acoes-grupo {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.fiscal-button[disabled] {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.contribuinte-botao-perigo {
+    background: #dc2626;
+    color: #fff;
+    border-color: #dc2626;
+}
+
+/* Campos e validação */
+.contribuinte-fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.campo-erro {
+    color: #b91c1c;
+    font-size: 0.85em;
+    margin: 4px 0 0;
+}
+
+.fiscal-field input[aria-invalid="true"],
+.fiscal-field select[aria-invalid="true"] {
+    border-color: #dc2626;
+}
+
+.contribuinte-feedback {
+    min-height: 1.2em;
+    margin: 4px 0 0;
+    font-size: 0.85em;
+    color: #475569;
+}
+
+/* Avisos contextuais */
+.contribuinte-aviso {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid #fcd34d;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 0.92em;
+}
+
+.contribuinte-aviso[hidden] {
+    display: none;
+}
+
+/* Tabelas */
+.contribuinte-linha-vazia td {
+    text-align: center;
+    padding: 16px;
+}
+
+.contribuinte-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.9em;
+    border: 0;
+    font-family: inherit;
+}
+
+.contribuinte-badge.is-alerta {
+    background: #fee2e2;
+    color: #b91c1c;
+    font-weight: 700;
+}
+
+.contribuinte-badge.is-ok {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+button.contribuinte-badge {
+    cursor: pointer;
+}
+
+button.contribuinte-badge::after {
+    content: " ▾";
+}
+
+button.contribuinte-badge[aria-expanded="true"]::after {
+    content: " ▴";
+}
+
+.contribuinte-situacao.is-ativo {
+    color: #15803d;
+    font-weight: 600;
+}
+
+.contribuinte-situacao.is-inativo {
+    color: #b91c1c;
+    font-weight: 600;
+}
+
+.contribuinte-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-weight: 700;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline dotted;
+}
+
+.contribuinte-badge:focus-visible,
+.contribuinte-link:focus-visible,
+.fiscal-button:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+#tabela-editar-contribuintes tr[data-id] {
+    cursor: pointer;
+}
+
+#tabela-editar-contribuintes tr[data-id].is-selected {
+    background: #eef4ff;
+}
+
+/* Detalhe dos autos vinculados (reincidência) */
+.contribuinte-detalhe[hidden] {
+    display: none;
+}
+
+.contribuinte-detalhe > td {
+    background: #f8fafc;
+    padding: 12px 16px;
+}
+
+.contribuinte-detalhe-titulo {
+    margin: 0 0 8px;
+    font-weight: 700;
+}
+
+.contribuinte-detalhe-nota {
+    margin: 8px 0 0;
+    font-size: 0.85em;
+    color: #475569;
+}
+
+.contribuinte-subtabela {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92em;
+}
+
+.contribuinte-subtabela th,
+.contribuinte-subtabela td {
+    text-align: left;
+    padding: 6px 10px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+/* Paginação */
+.contribuinte-paginacao {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+
+.contribuinte-paginacao:empty {
+    display: none;
+}
+
+/* NF008: uso em campo (celular e tablet) */
+@media (max-width: 640px) {
+    .contribuinte-acoes,
+    .contribuinte-acoes-grupo {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .contribuinte-acoes .fiscal-button,
+    .contribuinte-acoes-grupo .fiscal-button {
+        width: 100%;
+        min-height: 44px; /* alvo de toque confortável */
+    }
+
+    .contribuinte-paginacao {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .contribuinte-detalhe > td {
+        padding: 10px 8px;
+    }
+
+    .contribuinte-subtabela {
+        display: block;
+        overflow-x: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        scroll-behavior: auto !important;
+    }
+}
