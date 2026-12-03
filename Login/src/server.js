@@ -407,9 +407,17 @@ app.post('/api/pareceres', protegerRota, protegerPerfil('ADMINISTRADOR', 'COORDE
     try {
         const { id_auto, decisao, observacao } = req.body || {};
         if (!id_auto || !decisao || !String(observacao || '').trim()) return res.status(400).json({ mensagem: 'Informe o auto, a decisão e a fundamentação.' });
-        const { data: auto, error: autoErro } = await supabase.from('auto_infracao').select('id_auto,status_processo').eq('id_auto', id_auto).maybeSingle();
-        if (autoErro) throw autoErro;
-        if (!auto) return res.status(404).json({ mensagem: 'Auto não encontrado.' });
+
+        const contexto = await obterContextoParecer(String(id_auto).trim());
+        if (!contexto.auto) return res.status(404).json({ mensagem: contexto.motivo });
+        if (!contexto.elegivel) return res.status(409).json({ mensagem: contexto.motivo });
+
+        if (contexto.decisaoObrigatoria && String(decisao).trim() !== contexto.decisaoObrigatoria) {
+            return res.status(409).json({
+                mensagem: `${contexto.motivo} Decisão esperada: ${contexto.decisaoObrigatoria}.`
+            });
+        }
+
         const { data: parecerExistente, error: parecerErro } = await supabase.from('parecer').select('id_parecer').eq('fk_auto_infracao_id_auto', id_auto).limit(1).maybeSingle();
         if (parecerErro) throw parecerErro;
         if (parecerExistente) return res.status(409).json({ mensagem: 'Este auto já possui parecer cadastrado.' });
@@ -488,7 +496,7 @@ app.get('/api/dashboard/recentes', protegerRota, async(req, res) => {
     try {
         const { data: autos, error } = await supabase
             .from('auto_infracao')
-            .select(`id_auto, numero_auto, data_auto, status_processo, contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj), infracao (tipo, descricao)`)
+            .select(`id_auto, numero_auto, data_auto, status_processo, contribuinte:fk_contribuinte_id_contribuente (nome, cpf, cnpj), infracao (tipo, descricao)`)
             .order('data_auto', { ascending: false }).limit(5);
 
         if (error) throw error;
@@ -774,11 +782,58 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
         const { data, error } = await consulta;
         if (error) throw error;
 
+        const [defesasResult, pareceresResult] = await Promise.all([
+            supabase.from('defesa').select('fk_auto_infracao_id_auto,status_defesa_enum,ativa').in('fk_auto_infracao_id_auto', idsAutos),
+            supabase.from('parecer').select('fk_auto_infracao_id_auto').in('fk_auto_infracao_id_auto', idsAutos)
+        ]);
+        if (defesasResult.error) throw defesasResult.error;
+        if (pareceresResult.error) throw pareceresResult.error;
+
+        const defesasPorAuto = new Map();
+        for (const defesa of defesasResult.data || []) {
+            const atual = defesasPorAuto.get(defesa.fk_auto_infracao_id_auto);
+            if (!atual || (defesa.ativa !== false && atual.ativa === false)) {
+                defesasPorAuto.set(defesa.fk_auto_infracao_id_auto, defesa);
+            }
+        }
+        const idsComParecer = new Set((pareceresResult.data || []).map(item => item.fk_auto_infracao_id_auto));
+
         // Formata os dados unificando os relacionamentos para o frontend
         const resultado = (data || []).map(auto => {
             const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
             const contrib = Array.isArray(auto.contribuente) ? auto.contribuente[0] : auto.contribuente;
             const fisc = Array.isArray(auto.fiscal) ? auto.fiscal[0] : auto.fiscal;
+            const defesa = defesasPorAuto.get(auto.id_auto);
+            const statusDefesa = normalizarStatusTexto(defesa?.status_defesa_enum);
+            const prazo = calcularPrazoDefesaAuto(auto);
+            const prazoExpirado = prazo ? new Date().toISOString().slice(0, 10) > prazo : false;
+
+            let parecerElegivel = false;
+            let parecerDecisao = null;
+            let parecerMotivo = '';
+
+            if (idsComParecer.has(auto.id_auto)) {
+                parecerMotivo = 'Este auto já possui parecer cadastrado.';
+            } else if (defesa) {
+                if (statusDefesa === 'deferida') {
+                    parecerElegivel = true;
+                    parecerDecisao = 'Improcedente';
+                    parecerMotivo = 'Defesa deferida: o parecer deve ser improcedente.';
+                } else if (statusDefesa === 'indeferida') {
+                    parecerElegivel = true;
+                    parecerDecisao = 'Procedente';
+                    parecerMotivo = 'Defesa indeferida: o parecer deve ser procedente.';
+                } else {
+                    parecerMotivo = 'A defesa ainda aguarda julgamento.';
+                }
+            } else if (prazoExpirado) {
+                parecerElegivel = true;
+                parecerMotivo = 'Não existe defesa registrada e o prazo de defesa expirou.';
+            } else {
+                parecerMotivo = prazo
+                    ? `O prazo de defesa ainda está vigente até ${prazo.split('-').reverse().join('/')}.`
+                    : 'Não foi possível calcular o prazo de defesa.';
+            }
 
             return {
                 ...auto,
@@ -793,7 +848,11 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
                 cnpj: contrib?.cnpj || null,
                 rua: contrib?.rua || null,
                 numero: contrib?.numero || null,
-                bairro: contrib?.bairro || null
+                bairro: contrib?.bairro || null,
+                parecer_elegivel: parecerElegivel,
+                parecer_decisao: parecerDecisao,
+                parecer_motivo: parecerMotivo,
+                prazo_defesa_ate: prazo
             };
         });
 
@@ -1056,7 +1115,7 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 numero_auto,
                 data_auto,
                 status_processo,
-                contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
+                contribuinte:fk_contribuinte_id_contribuente (nome, cpf, cnpj),
                 infracao:infracao!fk_auto_infracao_id_auto (descricao, tipo, valor_base)
             `)
             .not('status_processo', 'in', '("Encerrado com Multa","Arquivado")')
@@ -1206,3 +1265,83 @@ app.patch('/api/multas/:id', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRAD
 app.listen(PORT, () => {
     console.log(`Servidor unificado rodando em: http://localhost:${PORT}`);
 });
+
+function normalizarStatusTexto(valor) {
+    return String(valor || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+}
+
+function calcularPrazoDefesaAuto(auto) {
+    if (auto?.prazo_defesa_ate) return String(auto.prazo_defesa_ate).slice(0, 10);
+    if (!auto?.data_auto) return null;
+    const emissao = new Date(`${String(auto.data_auto).slice(0, 10)}T12:00:00Z`);
+    if (Number.isNaN(emissao.getTime())) return null;
+    emissao.setUTCDate(emissao.getUTCDate() + 10);
+    return emissao.toISOString().slice(0, 10);
+}
+
+async function obterContextoParecer(idAuto) {
+    const { data: auto, error: erroAuto } = await supabase
+        .from('auto_infracao')
+        .select('id_auto,numero_auto,data_auto,prazo_defesa_ate,status_processo')
+        .eq('id_auto', idAuto)
+        .maybeSingle();
+    if (erroAuto) throw erroAuto;
+    if (!auto) return { auto: null, defesa: null, elegivel: false, motivo: 'Auto não encontrado.' };
+
+    const statusProcesso = normalizarStatusTexto(auto.status_processo);
+    if (['encerrado com multa', 'arquivado', 'deferido', 'indeferido', 'julgado'].includes(statusProcesso)) {
+        return { auto, defesa: null, elegivel: false, motivo: 'Este auto já foi encerrado, arquivado ou julgado.' };
+    }
+
+    const { data: defesas, error: erroDefesa } = await supabase
+        .from('defesa')
+        .select('id_defesa,status_defesa_enum,ativa,data_envio,fora_prazo')
+        .eq('fk_auto_infracao_id_auto', idAuto);
+    if (erroDefesa) throw erroDefesa;
+
+    const defesaAtiva = (defesas || []).find(item => item.ativa !== false)
+        || (defesas || []).find(item => item.status_defesa_enum);
+
+    if (defesaAtiva) {
+        const statusDefesa = normalizarStatusTexto(defesaAtiva.status_defesa_enum);
+        if (statusDefesa === 'deferida') {
+            return { auto, defesa: defesaAtiva, elegivel: true, decisaoObrigatoria: 'Improcedente', motivo: 'Defesa deferida: o parecer deve ser improcedente.' };
+        }
+        if (statusDefesa === 'indeferida') {
+            return { auto, defesa: defesaAtiva, elegivel: true, decisaoObrigatoria: 'Procedente', motivo: 'Defesa indeferida: o parecer deve ser procedente.' };
+        }
+        return {
+            auto,
+            defesa: defesaAtiva,
+            elegivel: false,
+            motivo: 'Este auto possui uma defesa pendente de julgamento. Aguarde a decisão Deferida ou Indeferida.'
+        };
+    }
+
+    const prazo = calcularPrazoDefesaAuto(auto);
+    const hoje = new Date().toISOString().slice(0, 10);
+    if (!prazo) {
+        return { auto, defesa: null, elegivel: false, motivo: 'O auto não possui data para calcular o prazo de defesa.' };
+    }
+    if (hoje <= prazo) {
+        return {
+            auto,
+            defesa: null,
+            elegivel: false,
+            motivo: `O prazo de defesa ainda está vigente até ${prazo.split('-').reverse().join('/')}.`
+        };
+    }
+
+    return {
+        auto,
+        defesa: null,
+        elegivel: true,
+        motivo: 'Não existe defesa registrada e o prazo de defesa expirou.'
+    };
+}
+
+// ==========================================

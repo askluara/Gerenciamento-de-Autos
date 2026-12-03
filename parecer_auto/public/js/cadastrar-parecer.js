@@ -8,40 +8,57 @@
         return pareceres.some(item => String(item.id_auto) === String(autoId));
     }
 
+    function configurarDecisao(auto) {
+        const select = document.getElementById('decisao');
+        if (!select) return;
+        select.disabled = false;
+
+        if (auto?.parecer_decisao) {
+            select.value = auto.parecer_decisao;
+            Array.from(select.options).forEach(option => {
+                option.disabled = Boolean(option.value) && option.value !== auto.parecer_decisao;
+            });
+        } else {
+            select.value = '';
+            Array.from(select.options).forEach(option => { option.disabled = false; });
+        }
+
+        const hint = select.parentElement?.querySelector('.fiscal-field-hint');
+        if (hint) hint.textContent = auto?.parecer_motivo || 'Decisões disponíveis: Procedente ou Improcedente.';
+    }
+
+    function prepararSelecao(auto) {
+        if (!auto?.parecer_elegivel) {
+            if (window.abrirModal) window.abrirModal(auto?.parecer_motivo || 'Este auto ainda não pode receber parecer.', { titulo: 'Parecer indisponível' });
+            resumo.hidden = true;
+            return false;
+        }
+
+        document.getElementById('numero-auto').value = auto.numero_auto || auto.id_auto || '';
+        document.getElementById('resumo-contribuinte').value = auto.nome_contribuinte || 'Não informado';
+        document.getElementById('resumo-documento').value = auto.cpf || auto.cnpj || 'Não informado';
+        document.getElementById('resumo-infracao').value = auto.descricao_infracao || auto.tipo_infracao || 'Não informada';
+        resumo.hidden = false;
+        form.dataset.autoId = auto.id_auto;
+        configurarDecisao(auto);
+        document.getElementById('decisao').focus();
+        return true;
+    }
+
     async function renderizarListaCadastro(lista) {
         const tbody = document.getElementById('lista-autos-cadastro');
         const pareceres = await fetch('/api/pareceres', { credentials: 'include' }).then(resposta => resposta.ok ? resposta.json() : []);
-        const listaElegivel = (lista || []).filter(auto => !possuiParecer(auto.id_auto, pareceres));
+        const listaElegivel = (lista || []).filter(auto => !possuiParecer(auto.id_auto, pareceres) && auto.parecer_elegivel);
         document.getElementById('cadastro-autos-contador').textContent = `${listaElegivel.length} ${listaElegivel.length === 1 ? 'auto encontrado' : 'autos encontrados'}.`;
         if (!listaElegivel.length) {
-            tbody.innerHTML = '<tr><td class="parecer-empty" colspan="5">Nenhum auto disponível para cadastro de parecer.</td></tr>'; 
+            tbody.innerHTML = '<tr><td class="parecer-empty" colspan="5">Nenhum auto disponível para cadastro de parecer.</td></tr>';
             return;
         }
+
         tbody.innerHTML = listaElegivel.map(auto => {
             const data = auto.data_auto ? new Date(auto.data_auto + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
-            const jaPossui = possuiParecer(auto.id_auto, pareceres);
-            return `<tr data-auto-id="${auto.id_auto}" class="${jaPossui ? 'parecer-auto-ja-vinculado' : ''}" tabindex="0"><td class="parecer-table-code">${auto.numero_auto || auto.id_auto || '-'}</td><td>${auto.nome_contribuinte || '-'}</td><td>${auto.tipo_infracao || auto.descricao_infracao || '-'}</td><td>${jaPossui ? 'Com parecer' : (auto.status_processo || '-')}</td><td>${data}</td></tr>`;
+            return `<tr data-auto-id="${auto.id_auto}" tabindex="0"><td class="parecer-table-code">${auto.numero_auto || auto.id_auto || '-'}</td><td>${auto.nome_contribuinte || '-'}</td><td>${auto.tipo_infracao || auto.descricao_infracao || '-'}</td><td>${auto.status_processo || '-'}</td><td>${data}</td></tr>`;
         }).join('');
-        tbody.querySelectorAll('tr[data-auto-id]').forEach(linha => {
-            const abrir = () => {
-                const auto = autosCadastro.find(item => String(item.id_auto) === linha.dataset.autoId);
-                if (!auto) return;
-                if (possuiParecer(auto.id_auto, pareceres)) {
-                    if (window.abrirModal) window.abrirModal('Este auto já possui um parecer cadastrado.', { titulo: 'Parecer já cadastrado' });
-                    resumo.hidden = true;
-                    return;
-                }
-                document.getElementById('numero-auto').value = auto.numero_auto || auto.id_auto || '';
-                document.getElementById('resumo-contribuinte').value = auto.nome_contribuinte || 'Não informado';
-                document.getElementById('resumo-documento').value = auto.cpf || auto.cnpj || 'Não informado';
-                document.getElementById('resumo-infracao').value = auto.descricao_infracao || auto.tipo_infracao || 'Não informada';
-                resumo.hidden = false;
-                form.dataset.autoId = auto.id_auto;
-                document.getElementById('decisao').focus();
-            };
-            linha.addEventListener('click', abrir);
-            linha.addEventListener('keydown', evento => { if (evento.key === 'Enter') abrir(); });
-        });
     }
 
     async function carregarListaCadastro() {
@@ -84,16 +101,26 @@
                 return;
             }
 
-            document.getElementById('resumo-contribuinte').value = auto.nome_contribuinte || 'Não informado';
-            document.getElementById('resumo-documento').value = auto.cpf || auto.cnpj || 'Não informado';
-            document.getElementById('resumo-infracao').value = auto.descricao_infracao || auto.tipo_infracao || 'Não informada';
-            resumo.hidden = false;
-            form.dataset.autoId = auto.id_auto;
-            document.getElementById('decisao').focus();
+            prepararSelecao(auto);
         } catch (error) {
             console.error(error);
             if (window.abrirModal) await window.abrirModal('Não foi possível consultar o auto. Tente novamente.', { titulo: 'Erro na consulta' });
         }
+    });
+
+    document.getElementById('lista-autos-cadastro')?.addEventListener('click', event => {
+        const linha = event.target.closest('tr[data-auto-id]');
+        if (!linha) return;
+        const auto = autosCadastro.find(item => String(item.id_auto) === linha.dataset.autoId);
+        if (auto) prepararSelecao(auto);
+    });
+
+    document.getElementById('lista-autos-cadastro')?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        const linha = event.target.closest('tr[data-auto-id]');
+        if (!linha) return;
+        const auto = autosCadastro.find(item => String(item.id_auto) === linha.dataset.autoId);
+        if (auto) prepararSelecao(auto);
     });
 
     form?.addEventListener('submit', async event => {
@@ -126,12 +153,12 @@
         window.location.assign('/cadastro-parecer/pesquisar-pareceres.html');
     });
 
-    void carregarListaCadastro();
-
     document.getElementById('numero-auto')?.addEventListener('input', event => {
         const termo = event.target.value.trim().toLowerCase();
         void renderizarListaCadastro((autosCadastro || []).filter(auto =>
             !termo || String(auto.numero_auto || auto.id_auto || '').toLowerCase().includes(termo)
         ).slice(0, 100));
     });
+
+    void carregarListaCadastro();
 })();
