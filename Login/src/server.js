@@ -782,12 +782,17 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
         const { data, error } = await consulta;
         if (error) throw error;
 
-        const [defesasResult, pareceresResult] = await Promise.all([
-            supabase.from('defesa').select('fk_auto_infracao_id_auto,status_defesa_enum,ativa').in('fk_auto_infracao_id_auto', idsAutos),
-            supabase.from('parecer').select('fk_auto_infracao_id_auto').in('fk_auto_infracao_id_auto', idsAutos)
-        ]);
-        if (defesasResult.error) throw defesasResult.error;
-        if (pareceresResult.error) throw pareceresResult.error;
+        const idsAutos = (data || []).map(auto => auto.id_auto).filter(Boolean);
+
+        let defesasResult = { data: [], error: null };
+        let pareceresResult = { data: [], error: null };
+
+        if (idsAutos.length) {
+            [defesasResult, pareceresResult] = await Promise.all([
+                supabase.from('defesa').select('fk_auto_infracao_id_auto,status_defesa_enum,ativa').in('fk_auto_infracao_id_auto', idsAutos),
+                supabase.from('parecer').select('fk_auto_infracao_id_auto').in('fk_auto_infracao_id_auto', idsAutos)
+            ]);
+        }
 
         const defesasPorAuto = new Map();
         for (const defesa of defesasResult.data || []) {
@@ -1167,7 +1172,7 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
         const multasFormatadas = (data || []).map(m => {
             const auto = Array.isArray(m.auto_infracao) ? m.auto_infracao[0] : m.auto_infracao;
             const contrib = auto?.contribuinte
-                ? (Array.isArray(auto.contribuente) ? auto.contribuente[0] : auto.contribuente)
+                ? (Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte)
                 : null;
 
             return {
