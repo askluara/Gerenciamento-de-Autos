@@ -1,3 +1,110 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 5mm;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    font-size: 13px !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #auto-impressao,
+  #auto-impressao * {
+    visibility: visible;
+  }
+
+  /* Retira o painel do fluxo normal e evita página em branco */
+  #auto-impressao-container {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+
+  #auto-impressao {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Oculta barra de ferramentas, cabeçalho e imagens */
+  #auto-impressao .print\:hidden {
+    display: none !important;
+  }
+
+  /* Reduz espaçamentos gerais */
+  #auto-impressao .p-5,
+  #auto-impressao .md\:p-7,
+  #auto-impressao .p-4 {
+    padding: 5px !important;
+  }
+
+  #auto-impressao .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 5px !important;
+  }
+
+  #auto-impressao section {
+    break-inside: avoid;
+    margin: 0 !important;
+    border: 1px solid #aaa !important;
+    background: white !important;
+  }
+
+  #auto-impressao section h3 {
+    padding: 5px !important;
+    font-size: 14px !important;
+    line-height: 1.1 !important;
+  }
+
+  #auto-impressao section .grid,
+  #auto-impressao section .space-y-4 {
+    padding: 5px !important;
+    gap: 3px !important;
+  }
+
+  #auto-impressao section p {
+    margin-top: 1px !important;
+    font-size: 12px !important;
+line-height: 1.25 !important;
+  }
+
+  #auto-impressao section h3,
+  #auto-impressao section div {
+    color: black !important;
+  }
+
+  /* Oculta os botões e a mensagem de permissões */
+  #auto-impressao .mt-8 {
+    display: none !important;
+  }
+}

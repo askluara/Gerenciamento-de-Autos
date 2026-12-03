@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import {
   AlertTriangle, ArrowLeft, Bell, CalendarDays, Check, ChevronDown,
   CircleDollarSign, ClipboardList, Clock3, Edit3, FilePlus2, FileText, Filter,
-  Gavel, LayoutDashboard, LogOut, MapPin, Menu, MoreHorizontal, Plus, Search,
+  Gavel, LayoutDashboard, LogOut, MapPin, Menu, MoreHorizontal, Plus, Printer, Search,
   ShieldCheck, Trash2, UploadCloud, UsersRound, X,
 } from "lucide-react";
 
@@ -409,22 +409,63 @@ function navigate(next: Screen) {
     finally { setBusy(false); }
   }
 
-  async function handleUpdateAuto(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  
+async function handleUpdateAuto(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
 
-    if (
-      usuario?.perfil !== "FISCAL" ||
-      !selectedAuto ||
-      !usuario?.matricula_fiscal ||
-      usuario.matricula_fiscal !== selectedAuto.fiscalMatricula
-    ) {
-      showNotice("Você não tem permissão para editar este auto.");
-      return;
+  if (
+    usuario?.perfil !== "FISCAL" ||
+    !selectedAuto ||
+    !usuario?.matricula_fiscal ||
+    usuario.matricula_fiscal !== selectedAuto.fiscalMatricula
+  ) {
+    showNotice("Você não tem permissão para editar este auto.");
+    return;
+  }
+
+  setBusy(true);
+  const form = new FormData(event.currentTarget);
+  const valorBase = String(form.get("valor_base") || "").trim();
+
+  const imagensAtuais = selectedAuto.imagens || [];
+  const imagens = form.getAll("imagens").filter(
+    (item): item is File => item instanceof File && item.size > 0
+  );
+
+  if (
+    imagensAtuais.length + imagens.length > 6 ||
+    imagens.some(
+      (file) => !file.type.startsWith("image/") || file.size > 2 * 1024 * 1024
+    )
+  ) {
+    showNotice("O auto pode ter até 6 imagens, cada uma com no máximo 2 MB.");
+    setBusy(false);
+    return;
+  }
+
+  try {
+    const novasImagensUrls: string[] = [];
+
+    for (const file of imagens) {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      const uploaded = await api<{ url: string }>("/api/autos/imagens", {
+        method: "POST",
+        body: JSON.stringify({
+          nome: file.name,
+          tipo: file.type,
+          base64,
+        }),
+      });
+
+      novasImagensUrls.push(uploaded.url);
     }
-
-    setBusy(true);
-    const form = new FormData(event.currentTarget);
-    const valorBase = String(form.get("valor_base") || "").trim();
 
     const payload = {
       numero_auto: String(form.get("numero_auto") || "").trim(),
@@ -436,19 +477,32 @@ function navigate(next: Screen) {
       descricao_detalhada: String(form.get("descricao_detalhada") || "").trim(),
       status_processo: statusToDb[form.get("status_processo") as Status] || "Em Aberto",
       prazo_defesa: String(form.get("prazo_defesa") || "") || null,
-      url_auto: String(form.get("url_auto") || "").trim() || null,
+      imagens_urls: [...imagensAtuais, ...novasImagensUrls],
     };
 
-    try {
-      await api(`/api/autos/${selectedAuto.id_auto}`, { method: "PATCH", body: JSON.stringify(payload) });
-      const updatedRows = await loadAutos();
-      const updated = updatedRows.find((item) => item.id_auto === selectedAuto.id_auto);
-      setSelectedAuto(updated || null);
-      setEditMode(false); showNotice("Auto atualizado com sucesso.");
-    } catch (error) { showNotice(error instanceof Error ? error.message : "Não foi possível atualizar o auto."); }
-    finally { setBusy(false); }
-  }
+    await api(`/api/autos/${selectedAuto.id_auto}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
 
+    const updatedRows = await loadAutos();
+    const updated = updatedRows.find(
+      (item) => item.id_auto === selectedAuto.id_auto
+    );
+
+    setSelectedAuto(updated || null);
+    setEditMode(false);
+    showNotice("Auto atualizado com sucesso.");
+  } catch (error) {
+    showNotice(
+      error instanceof Error
+        ? error.message
+        : "Não foi possível atualizar o auto."
+    );
+  } finally {
+    setBusy(false);
+  }
+}
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -512,9 +566,9 @@ const podeGerenciarAuto = (auto: Auto) =>
             <div className="grid gap-7 xl:grid-cols-[1fr_340px]"><section className="border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><div><h2 className="font-['Segoe_UI'] text-lg font-bold">Autos recentes</h2><p className="mt-0.5 text-xs text-muted-foreground">Últimos registros encontrados no Supabase</p></div><button onClick={() => navigate("autos")} className="text-xs font-bold text-primary hover:underline">Ver todos</button></div><AutoTable autos={autos.slice(0, 5)} onSelect={setSelectedAuto} /></section><aside className="border border-border bg-card"><div className="border-b border-border px-5 py-4"><h2 className="font-['Segoe_UI'] text-lg font-bold">Resumo operacional</h2><p className="mt-0.5 text-xs text-muted-foreground">Situação atual dos registros</p></div><div className="space-y-4 p-5">{Object.entries(statusToUi).map(([dbStatus, uiStatus]) => <div key={dbStatus} className="flex items-center justify-between gap-3"><span className="text-xs text-muted-foreground">{uiStatus}</span><span className="text-sm font-bold">{autos.filter((a) => a.status === uiStatus).length}</span></div>)}</div><div className="m-5 border-l-2 border-accent bg-secondary p-4"><p className="text-xs font-bold">Dados reais</p><p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Os indicadores e a listagem são carregados da base de dados, não de exemplos demonstrativos.</p></div></aside></div>
           </div>}
 
-          {screen === "autos" && <div><PageHeading title="Autos de infração" description="Consulte registros por protocolo, CPF/CNPJ, contribuinte, local ou situação." action={usuario?.perfil === "FISCAL" ? <button onClick={() => navigate("novo")} className="flex h-11 items-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground"><Plus size={17} /> Novo auto</button> : undefined}/><section className="mb-5 border border-border bg-card p-4 md:p-5"><div className="grid gap-3 md:grid-cols-[minmax(260px,1fr)_220px_auto]"><div className="relative"><Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nº auto, CPF/CNPJ ou contribuinte" className={`${inputClass} pl-10`} /></div><div className="relative"><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as Status | "Todos")} className={`${inputClass} appearance-none pr-9`}><option>Todos</option>{Object.keys(statusStyle).map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" /></div><button onClick={() => { setQuery(""); setStatusFilter("Todos"); }} className="flex h-11 items-center justify-center gap-2 border border-border px-4 text-sm font-bold hover:bg-muted"><Filter size={16} /> Limpar filtros</button></div></section><section className="border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><p className="text-sm font-bold">{filteredAutos.length} autos encontrados</p><button onClick={() => exportCsv(filteredAutos)} className="text-xs font-bold text-muted-foreground hover:text-primary">Exportar CSV</button></div>{filteredAutos.length ? <AutoTable autos={filteredAutos} onSelect={setSelectedAuto} /> : <div className="py-20 text-center"><Search className="mx-auto mb-4 text-muted-foreground/50" /><p className="font-bold">Nenhum auto encontrado.</p><p className="mt-1 text-sm text-muted-foreground">Revise os critérios e tente novamente.</p></div>}</section></div>}
+          {screen === "autos" && <div><PageHeading eyebrow="Consulta" title="Autos de infração" description="Consulte registros por protocolo, CPF/CNPJ, contribuinte, local ou situação." action={usuario?.perfil === "FISCAL" ? <button onClick={() => navigate("novo")} className="flex h-11 items-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground"><Plus size={17} /> Novo auto</button> : undefined}/><section className="mb-5 border border-border bg-card p-4 md:p-5"><div className="grid gap-3 md:grid-cols-[minmax(260px,1fr)_220px_auto]"><div className="relative"><Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nº auto, CPF/CNPJ ou contribuinte" className={`${inputClass} pl-10`} /></div><div className="relative"><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as Status | "Todos")} className={`${inputClass} appearance-none pr-9`}><option>Todos</option>{Object.keys(statusStyle).map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" /></div><button onClick={() => { setQuery(""); setStatusFilter("Todos"); }} className="flex h-11 items-center justify-center gap-2 border border-border px-4 text-sm font-bold hover:bg-muted"><Filter size={16} /> Limpar filtros</button></div></section><section className="border border-border bg-card"><div className="flex items-center justify-between border-b border-border px-5 py-4"><p className="text-sm font-bold">{filteredAutos.length} autos encontrados</p><button onClick={() => exportCsv(filteredAutos)} className="text-xs font-bold text-muted-foreground hover:text-primary">Exportar CSV</button></div>{filteredAutos.length ? <AutoTable autos={filteredAutos} onSelect={setSelectedAuto} /> : <div className="py-20 text-center"><Search className="mx-auto mb-4 text-muted-foreground/50" /><p className="font-bold">Nenhum auto encontrado.</p><p className="mt-1 text-sm text-muted-foreground">Revise os critérios e tente novamente.</p></div>}</section></div>}
 
-          {screen === "novo" && <div><button onClick={() => navigate("autos")} className="mb-5 flex items-center gap-2 text-xs font-bold text-muted-foreground hover:text-primary"><ArrowLeft size={15} /> Voltar para autos</button><PageHeading title="Novo auto de infração" description="Preencha os dados do estabelecimento, da fiscalização e da ocorrência." />
+          {screen === "novo" && <div><button onClick={() => navigate("autos")} className="mb-5 flex items-center gap-2 text-xs font-bold text-muted-foreground hover:text-primary"><ArrowLeft size={15} /> Voltar para autos</button><PageHeading eyebrow="Cadastro" title="Novo auto de infração" description="Preencha os dados do estabelecimento, da fiscalização e da ocorrência." />
             <form onSubmit={handleCreateAuto} className="grid gap-6 xl:grid-cols-[1fr_310px]"><div className="space-y-6">
               <FormSection number="00" title="Identificação do auto" description="Informe o número que consta na versão física do documento."><Field label="Número do auto de infração" required><input name="numero_auto" required className={inputClass} placeholder="Digite o número impresso no auto físico" /></Field></FormSection>
               <FormSection
@@ -619,30 +673,43 @@ const podeGerenciarAuto = (auto: Auto) =>
 
 {selectedAuto && (
   <div
-    className="fixed inset-0 z-50 flex justify-end bg-black/40"
+  id="auto-impressao-container"
+  className="fixed inset-0 z-50 flex justify-end bg-black/40"
     onMouseDown={(event) =>
       event.target === event.currentTarget &&
       (setSelectedAuto(null), setEditMode(false))
     }
   >
-    <aside className="h-full w-full max-w-[900px] overflow-y-auto bg-background shadow-2xl">
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-5 py-4">
+    <aside id="auto-impressao" className="h-full w-full max-w-[900px] overflow-y-auto bg-background shadow-2xl">
+    
+<div className="sticky top-0 z-10 flex items-center justify-end gap-2 border-b border-border bg-background px-5 py-4 print:hidden">
 
-        <button
-          onClick={() => {
-            setSelectedAuto(null);
-            setEditMode(false);
-          }}
-          className="p-2 hover:bg-muted"
-        >
-          <X size={20} />
-        </button>
-      </div>
+  {!editMode && (
+    <button
+      onClick={() => window.print()}
+      className="flex items-center gap-2 border border-border px-3 py-2 text-sm font-semibold hover:bg-muted"
+    >
+      <Printer size={17} />
+      Imprimir / Salvar em PDF
+    </button>
+  )}
+
+  <button
+    onClick={() => {
+      setSelectedAuto(null);
+      setEditMode(false);
+    }}
+    className="p-2 hover:bg-muted"
+  >
+    <X size={20} />
+  </button>
+</div>
+
 
       <div className="p-5 md:p-7">
         {!editMode ? (
           <>
-            <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
+            <div className="mb-7 flex flex-wrap items-start justify-between gap-4 print:hidden">
               <div>
                 <h2 className="font-['Segoe_UI'] text-2xl font-bold">
                   {selectedAuto.razaoSocial || selectedAuto.contribuinte}
@@ -772,7 +839,7 @@ const podeGerenciarAuto = (auto: Auto) =>
                 </div>
               </section>
 
-              <section className="border border-border bg-card">
+              <section className="border border-border bg-card print:hidden">
                 <h3 className="border-b border-border p-4 font-bold">
                   09 — Imagens da fiscalização
                 </h3>
@@ -876,9 +943,28 @@ const podeGerenciarAuto = (auto: Auto) =>
               <Field label="Descrição detalhada" required>
                 <textarea name="descricao_detalhada" required rows={6} defaultValue={selectedAuto.descricao} className="w-full border border-border bg-white p-3.5 text-sm outline-none focus:border-primary" />
               </Field>
-              <Field label="URL da evidência">
-                <input name="url_auto" type="url" defaultValue={selectedAuto.url || ""} className={inputClass} />
-              </Field>
+              
+<FormSection
+  number="09"
+  title="Imagens da fiscalização"
+  description="Adicione novas fotografias para documentar a ocorrência."
+>
+  <Field label="Adicionar imagens">
+    <input
+      name="imagens"
+      type="file"
+      accept="image/*"
+      multiple
+      disabled={busy || selectedAuto.imagens.length >= 6}
+      className="block w-full border border-dashed border-border bg-muted/30 p-4 text-sm file:mr-4 file:border-0 file:bg-primary file:px-4 file:py-2 file:font-bold file:text-primary-foreground"
+    />
+  </Field>
+  <p className="mt-2 text-xs text-muted-foreground">
+    {selectedAuto.imagens.length} de 6 imagens já cadastradas.
+    As imagens existentes serão preservadas. Cada nova imagem deve ter no máximo 2 MB.
+  </p>
+</FormSection>
+
               <div className="flex justify-end gap-3 pt-3">
                 <button type="button" onClick={() => setEditMode(false)} className="h-10 border border-border px-5 text-sm font-bold">
                   Cancelar
@@ -903,7 +989,56 @@ const podeGerenciarAuto = (auto: Auto) =>
 }
 
 function AutoTable({ autos, onSelect }: { autos: Auto[]; onSelect: (item: Auto) => void }) {
-  return <div className="overflow-x-auto"><table className="w-full min-w-[860px]"><thead><tr className="border-b border-border bg-muted/60 text-left">{["Nº auto", "Contribuinte", "Infração", "Data", "Situação", ""].map((head, index) => <th key={`${head}-${index}`} className="px-5 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{head}</th>)}</tr></thead><tbody className="divide-y divide-border">{autos.map((item) => <tr key={item.id_auto} onClick={() => onSelect(item)} className="cursor-pointer transition hover:bg-secondary/60"><td className="px-5 py-4 font-['Segoe_UI'] text-xs font-bold text-primary">{item.id}</td><td className="px-5 py-4"><p className="text-sm font-bold">{item.contribuinte}</p><p className="mt-1 font-['Segoe_UI'] text-[10px] text-muted-foreground">{item.documento}</p></td><td className="max-w-[220px] px-5 py-4 text-xs text-foreground/80">{item.infracao}</td><td className="px-5 py-4 text-xs font-semibold">{item.data}</td><td className="px-5 py-4"><StatusBadge status={item.status} /></td><td className="px-5 py-4"><button aria-label={`Abrir ${item.id}`} className="p-2 text-muted-foreground hover:bg-muted hover:text-primary"><MoreHorizontal size={18} /></button></td></tr>)}</tbody></table></div>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[1050px]">
+        <thead>
+          <tr className="border-b border-border bg-muted/60 text-left">
+            {["Nº auto", "Razão social", "Nome fantasia", "Infração", "Data", "Situação", ""].map((head, index) => (
+              <th key={`${head}-${index}`} className="px-5 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {autos.map((item) => (
+            <tr
+              key={item.id_auto}
+              onClick={() => onSelect(item)}
+              className="cursor-pointer transition hover:bg-secondary/60"
+            >
+              <td className="px-5 py-4 font-['Segoe_UI'] text-xs font-bold text-primary">
+                {item.id}
+              </td>
+              <td className="px-5 py-4">
+                <p className="text-sm font-bold">{item.razaoSocial || "—"}</p>
+                <p className="mt-1 font-['Segoe_UI'] text-[10px] text-muted-foreground">{item.documento}</p>
+              </td>
+              <td className="px-5 py-4 text-sm">
+                {item.nomeFantasia || "—"}
+              </td>
+              <td className="max-w-[220px] px-5 py-4 text-xs text-foreground/80">
+                {item.infracao}
+              </td>
+              <td className="px-5 py-4 text-xs font-semibold">{item.data}</td>
+              <td className="px-5 py-4">
+                <StatusBadge status={item.status} />
+              </td>
+              <td className="px-5 py-4">
+                <button
+                  aria-label={`Abrir ${item.id}`}
+                  className="p-2 text-muted-foreground hover:bg-muted hover:text-primary"
+                >
+                  <MoreHorizontal size={18} />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 function exportCsv(autos: Auto[]) {
   const rows = [["Nº auto", "Contribuinte", "Documento", "Infracao", "Data", "Local", "Fiscal", "Status"], ...autos.map((a) => [a.id, a.contribuinte, a.documento, a.infracao, a.data, a.local, a.fiscal, a.status])];
