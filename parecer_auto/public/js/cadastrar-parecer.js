@@ -8,6 +8,11 @@
         return pareceres.some(item => String(item.id_auto) === String(autoId));
     }
 
+    function encerrado(auto) {
+        const situacao = String(auto?.status_processo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+        return ['encerrado com multa', 'multa emitida', 'arquivado'].includes(situacao);
+    }
+
     function configurarDecisao(auto) {
         const select = document.getElementById('decisao');
         if (!select) return;
@@ -48,7 +53,11 @@
     async function renderizarListaCadastro(lista) {
         const tbody = document.getElementById('lista-autos-cadastro');
         const pareceres = await fetch('/api/pareceres', { credentials: 'include' }).then(resposta => resposta.ok ? resposta.json() : []);
-        const listaElegivel = (lista || []).filter(auto => !possuiParecer(auto.id_auto, pareceres) && auto.parecer_elegivel);
+        const listaElegivel = (lista || []).filter(auto =>
+            !encerrado(auto)
+            && !possuiParecer(auto.id_auto, pareceres)
+            && auto.parecer_elegivel
+        );
         document.getElementById('cadastro-autos-contador').textContent = `${listaElegivel.length} ${listaElegivel.length === 1 ? 'auto encontrado' : 'autos encontrados'}.`;
         if (!listaElegivel.length) {
             tbody.innerHTML = '<tr><td class="parecer-empty" colspan="5">Nenhum auto disponível para cadastro de parecer.</td></tr>';
@@ -91,6 +100,11 @@
             const auto = autos.find(item => String(item.numero_auto).toUpperCase() === numero.toUpperCase()) || autos[0];
             if (!auto) {
                 if (window.abrirModal) await window.abrirModal('Nenhum auto foi encontrado com este número.', { titulo: 'Auto não encontrado' });
+                return;
+            }
+            if (encerrado(auto)) {
+                if (window.abrirModal) await window.abrirModal('Este auto está encerrado ou arquivado e não pode receber parecer.', { titulo: 'Auto encerrado' });
+                resumo.hidden = true;
                 return;
             }
 

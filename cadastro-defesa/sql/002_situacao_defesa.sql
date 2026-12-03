@@ -19,7 +19,8 @@ as $$
                 jsonb_build_object(
                     'id_defesa', d.id_defesa, 'id_auto', d.fk_auto_infracao_id_auto, 'data_envio', d.data_envio,
                     'observacoes', d.observacoes, 'documento_nome', d.documento_nome,
-                    'fora_prazo', d.fora_prazo, 'ativa', d.ativa, 'url_defesa', d.url_defesa, 'auto', dados_auto
+                    'fora_prazo', d.fora_prazo, 'ativa', d.ativa, 'url_defesa', d.url_defesa,
+                    'status_defesa_enum', d.status_defesa_enum, 'auto', dados_auto
                 )
             end as resultado,
             case when p_apenas_autos then a.data_auto::date else d.data_envio::date end as data_ordem,
@@ -64,7 +65,7 @@ begin
         jsonb_build_object(
             'id_defesa', d.id_defesa, 'id_auto', d.fk_auto_infracao_id_auto, 'data_envio', d.data_envio,
             'observacoes', d.observacoes, 'documento_nome', d.documento_nome, 'fora_prazo', d.fora_prazo, 'ativa', d.ativa, 'url_defesa', d.url_defesa,
-            'auto', jsonb_build_object(
+            'status_defesa_enum', d.status_defesa_enum, 'auto', jsonb_build_object(
                 'id_auto', a.id_auto, 'numero_auto', a.numero_auto, 'status_processo', a.status_processo,
                 'possui_defesa', exists (select 1 from public.defesa vinculada where vinculada.fk_auto_infracao_id_auto = a.id_auto),
                 'possui_parecer', exists (select 1 from public.parecer p where p.fk_auto_infracao_id_auto = a.id_auto)
