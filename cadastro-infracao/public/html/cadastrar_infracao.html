@@ -1,21 +1,20 @@
+
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cadastrar Infração - SIGAI</title>
-    
+
     <link rel="stylesheet" href="/css/home.css">
     <link rel="stylesheet" href="/cadastro-fiscal/css/Cadastro-fiscal.css">
-    
-    <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body data-fiscal-page="cadastrar-infracao">
 
-    <!-- O script de layout procura esta div para injetar o menu lateral e o topo -->
     <div class="main-container">
         <div class="content-wrapper">
+
             <div class="fiscal-page-heading">
                 <div class="fiscal-heading-icon">
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -25,73 +24,175 @@
                 </div>
                 <div>
                     <h2>Cadastrar Infração</h2>
-                    <p>Registre um novo tipo de infração no sistema</p>
+                    <p>Registre um novo tipo de infração no catálogo municipal</p>
                 </div>
             </div>
 
             <form id="form-infracao">
+
                 <section class="fiscal-card">
                     <div class="fiscal-card-header">
                         <h3>Identificação</h3>
                     </div>
+
                     <div class="fiscal-card-body">
                         <div class="fiscal-form-grid">
                             <div class="fiscal-field">
-                                <label>Categoria <span class="required">*</span></label>
-                                <select id="tipo" required>
-                                    <option value="" disabled selected>Selecione a categoria</option>
-                                    <option value="Sanitária">Sanitária</option>
-                                    <option value="Ambiental">Ambiental</option>
-                                    <option value="Posturas Municipais">Posturas Municipais</option>
-                                    <option value="Funcionamento Irregular">Funcionamento Irregular</option>
-                                    <option value="Outra">Outra</option>
+                                <label for="categoria">
+                                    Categoria <span class="required">*</span>
+                                </label>
+
+                                <select id="categoria" name="fk_categoria" required>
+                                    <option value="" disabled selected>Carregando categorias...</option>
                                 </select>
                             </div>
                         </div>
+
+                        <div id="nova-categoria-container" class="fiscal-form-grid" style="margin-top: 13px;" hidden>
+                            <div class="fiscal-field">
+                                <label for="nova_categoria">
+                                    Nome da nova categoria <span class="required">*</span>
+                                </label>
+
+                                <input
+                                    type="text"
+                                    id="nova_categoria"
+                                    name="nova_categoria"
+                                    maxlength="150"
+                                    placeholder="Digite o nome da categoria"
+                                >
+                            </div>
+
+                            <div class="fiscal-field" style="display: flex; justify-content: flex-end; align-items: end;">
+                                <button type="button" id="btn-adicionar-categoria" class="fiscal-button is-primary">
+                                    <i class="fa-solid fa-plus"></i>
+                                    Adicionar categoria
+                                </button>
+                            </div>
+                        </div>
+
                         <div class="fiscal-field is-full" style="margin-top: 13px;">
-                            <label>Descrição da Infração <span class="required">*</span></label>
-                            <input type="text" id="descricao" placeholder="Descrição resumida exibida nos autos de infração" required>
+                            <label for="descricao">
+                                Descrição da Infração <span class="required">*</span>
+                            </label>
+
+                            <textarea
+                                id="descricao"
+                                name="descricao"
+                                placeholder="Descreva a conduta ou situação considerada infração."
+                                rows="3"
+                                required
+                            ></textarea>
                         </div>
                     </div>
                 </section>
 
                 <section class="fiscal-card">
                     <div class="fiscal-card-header">
-                        <h3>Fundamento Legal</h3>
+                        <h3>Fundamentação Legal</h3>
                     </div>
+
                     <div class="fiscal-card-body">
-                        <div class="fiscal-field is-full" style="margin-bottom: 13px;">
-                            <label>Artigo / Lei de Referência <span class="required">*</span></label>
-                            <input type="text" id="artigo" placeholder="Ex: Art. 45, §2º da Lei Municipal nº 1.234/2010" required>
+                        <div class="fiscal-field is-full">
+                            <label for="dispositivo_conduta">
+                                Dispositivo da conduta <span class="required">*</span>
+                            </label>
+
+                            <textarea
+                                id="dispositivo_conduta"
+                                name="dispositivo_conduta"
+                                placeholder="Informe o dispositivo legal que descreve ou tipifica a conduta infracional."
+                                rows="3"
+                                required
+                            ></textarea>
                         </div>
-                        <div class="fiscal-form-grid" style="align-items: flex-end;">
+
+                        <div class="fiscal-field is-full" style="margin-top: 13px;">
+                            <label for="fundamentacao_legal">
+                                Fundamentação legal <span class="required">*</span>
+                            </label>
+
+                            <textarea
+                                id="fundamentacao_legal"
+                                name="fundamentacao_legal"
+                                placeholder="Informe a lei, artigo, parágrafo ou demais fundamentos legais que amparam a infração."
+                                rows="3"
+                                required
+                            ></textarea>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="fiscal-card">
+                    <div class="fiscal-card-header">
+                        <h3>Penalidade</h3>
+                    </div>
+
+                    <div class="fiscal-card-body">
+                        <p style="margin-bottom: 13px;">
+                            Informe os limites mínimo e máximo da penalidade em Unidades Fiscais Municipais (UFMs).
+                        </p>
+
+                        <div class="fiscal-form-grid">
                             <div class="fiscal-field">
-                                <label>Unidade Fiscal Municipal (UFMs) <span class="required">*</span></label>
-                                <input type="number" id="valor_base" placeholder="Ex: 15" step="1" min="1" required>
+                                <label for="ufm_minima">
+                                    UFM mínima <span class="required">*</span>
+                                </label>
+
+                                <input
+                                    type="number"
+                                    id="ufm_minima"
+                                    name="ufm_minima"
+                                    placeholder="Ex.: 10"
+                                    min="1"
+                                    step="1"
+                                    required
+                                >
                             </div>
+
                             <div class="fiscal-field">
-                                <label>Valor Convertido (R$)</label>
-                                <input type="text" id="valor_calculado" value="R$ 0,00" readonly style="background-color: #f1f5f9; border-color: #e2e8f0; color: #0f172a; font-weight: 600; cursor: default;">
+                                <label for="ufm_maxima">
+                                    UFM máxima <span class="required">*</span>
+                                </label>
+
+                                <input
+                                    type="number"
+                                    id="ufm_maxima"
+                                    name="ufm_maxima"
+                                    placeholder="Ex.: 50"
+                                    min="1"
+                                    step="1"
+                                    required
+                                >
                             </div>
                         </div>
                     </div>
                 </section>
 
+                <div id="resultado-cadastro" role="status" aria-live="polite" hidden></div>
+
                 <div class="fiscal-form-actions">
-                    <button type="submit" class="fiscal-button is-primary">💾 Cadastrar Infração</button>
-                    <!-- Limpa o formulário e reseta a calculadora para R$ 0,00 -->
-                    <button type="button" class="fiscal-button" onclick="document.getElementById('form-infracao').reset(); document.getElementById('valor_calculado').value='R$ 0,00';">✖ Limpar</button>
+                    <button type="submit" class="fiscal-button is-primary">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        Cadastrar Infração
+                    </button>
+
+                    <button type="reset" class="fiscal-button">
+                        <i class="fa-solid fa-xmark"></i>
+                        Limpar
+                    </button>
                 </div>
+
             </form>
         </div>
     </div>
 
-    <!-- Scripts da página -->
     <script src="/js/sidebar.js"></script>
     <script src="/cadastro-fiscal/js/fiscal-layout.js"></script>
-    <script src="/cadastro-infracao/js/script.js"></script> 
+    <script src="/cadastro-infracao/js/script.js"></script>
     <script src="/js/formatadores.js"></script>
     <script src="/js/modal.js"></script>
     <script src="/js/unsaved-changes.js"></script>
+
 </body>
 </html>
