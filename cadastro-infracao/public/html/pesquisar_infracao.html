@@ -1,10 +1,11 @@
+
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pesquisar Infrações - SIGAI</title>
-    
+
     <link rel="stylesheet" href="/css/home.css">
     <link rel="stylesheet" href="/cadastro-fiscal/css/Cadastro-fiscal.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -13,7 +14,7 @@
 
     <div class="main-container">
         <div class="page-content">
-            
+
             <div class="fiscal-page-heading">
                 <div class="fiscal-heading-icon">
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -23,7 +24,7 @@
                 </div>
                 <div>
                     <h2>Pesquisar Infrações</h2>
-                    <p>Consulte e filtre os tipos de infração cadastrados no sistema</p>
+                    <p>Consulte e gerencie o catálogo de infrações municipais</p>
                 </div>
             </div>
 
@@ -31,33 +32,47 @@
                 <div class="fiscal-card-header">
                     <h3>Filtros de Busca</h3>
                 </div>
+
                 <div class="fiscal-card-body">
                     <form id="form-pesquisa">
                         <div class="fiscal-form-grid">
-                            <!-- Campo Código removido -->
+
                             <div class="fiscal-field">
-                                <label>Descrição</label>
-                                <input type="text" id="filtro_descricao" placeholder="Palavra-chave na descrição">
+                                <label for="filtro_busca">Código ou descrição</label>
+                                <input
+                                    type="text"
+                                    id="filtro_busca"
+                                    placeholder="Digite o código ou uma palavra-chave"
+                                >
                             </div>
+
                             <div class="fiscal-field">
-                                <label>Categoria</label>
-                                <!-- Transformado em Select -->
+                                <label for="filtro_categoria">Categoria</label>
                                 <select id="filtro_categoria">
                                     <option value="">Todas as categorias</option>
-                                    <option value="Sanitária">Sanitária</option>
-                                    <option value="Ambiental">Ambiental</option>
-                                    <option value="Posturas Municipais">Posturas Municipais</option>
-                                    <option value="Funcionamento Irregular">Funcionamento Irregular</option>
-                                    <option value="Outra">Outra</option>
                                 </select>
                             </div>
+
+                            <div class="fiscal-field">
+                                <label for="filtro_status">Situação</label>
+                                <select id="filtro_status">
+                                    <option value="ativas">Somente ativas</option>
+                                    <option value="inativas">Somente inativas</option>
+                                    <option value="todas">Todas</option>
+                                </select>
+                            </div>
+
                         </div>
+
                         <div class="fiscal-form-actions" style="margin-top: 20px;">
                             <button type="submit" class="fiscal-button is-primary">
-                                <i class="fa-solid fa-magnifying-glass"></i> Pesquisar
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                Pesquisar
                             </button>
-                            <button type="button" class="fiscal-button" onclick="document.getElementById('form-pesquisa').reset(); carregarInfracoes();">
-                                ✖ Limpar Filtros
+
+                            <button type="button" id="btn-limpar-filtros" class="fiscal-button">
+                                <i class="fa-solid fa-xmark"></i>
+                                Limpar filtros
                             </button>
                         </div>
                     </form>
@@ -65,33 +80,43 @@
             </section>
 
             <section class="fiscal-card">
+                <div class="fiscal-card-header">
+                    <h3>Catálogo de Infrações</h3>
+                </div>
+
                 <div class="fiscal-card-body">
                     <div class="fiscal-table-wrap">
                         <table class="fiscal-table">
                             <thead>
                                 <tr>
-                                    <!-- Coluna Código removida -->
+                                    <th>Código</th>
                                     <th>Descrição</th>
                                     <th>Categoria</th>
-                                    <th>Artigo</th>
-                                    <!-- Atualizado para UFMs para manter a coerência com o cadastro -->
-                                    <th>UFMs</th> 
+                                    <th>Dispositivo legal</th>
+                                    <th>UFMs</th>
+                                    <th>Situação</th>
+                                    <th>Ações</th>
                                 </tr>
                             </thead>
+
                             <tbody id="tabela-resultados">
-                                <!-- O JavaScript vai injetar os dados aqui -->
+                                <tr>
+                                    <td colspan="7" style="text-align: center; padding: 20px;">
+                                        Carregando catálogo...
+                                    </td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
                 </div>
             </section>
-            
+
         </div>
     </div>
 
     <script src="/js/sidebar.js"></script>
     <script src="/cadastro-fiscal/js/fiscal-layout.js"></script>
-    <script src="/cadastro-infracao/js/pesquisar.js"></script> 
+    <script src="/cadastro-infracao/js/pesquisar.js"></script>
     <script src="/js/formatadores.js"></script>
     <script src="/js/modal.js"></script>
 </body>
