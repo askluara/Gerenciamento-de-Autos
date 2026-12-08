@@ -2,9 +2,9 @@
     const CACHE_KEY = 'sigai-sidebar-permissions-v2';
     const grupos = [
         ['Autos de Infração', null, [
-    ['/home', 'Dashboard', 'fa-house', 'dashboard'],
-    ['/autos-ui/', 'Autos', 'fa-file-lines', 'autos']
-]],
+            ['/home', 'Dashboard', 'fa-house', 'dashboard'],
+            ['/autos-ui/', 'Autos', 'fa-file-lines', 'autos']
+        ]],
         ['Fiscais', 'fiscais', [
             ['/cadastro-fiscal/Cadastro-fiscal.html', 'Cadastrar Fiscal', 'fa-user-plus', 'cadastrar'],
             ['/cadastro-fiscal/pesquisar-fiscal.html', 'Pesquisar Fiscais', 'fa-user-gear', 'pesquisar'],
@@ -18,6 +18,9 @@
         ['Gerenciar Defesa', 'defesas', [
             ['/cadastro-defesa/registrar', 'Registrar Defesa', 'fa-file-circle-plus', 'registrar-defesa'],
             ['/cadastro-defesa/gerenciar', 'Gerenciar Defesas', 'fa-folder-open', 'gerenciar-defesas']
+        ]],
+        ['Multas', 'infracoes', [
+            ['/gerenciar-multa/multas.html', 'Gestão de Multas', 'fa-file-invoice-dollar', 'gerenciar-multa']
         ]]
     ];
 
@@ -49,6 +52,7 @@
             return `<div class="sidebar-section"><div class="sidebar-section-title">${titulo}</div>${lista}</div>`;
         }).join('');
     }
+
     function mount(target, page) {
         if (!target) return;
 
