@@ -563,6 +563,567 @@ app.get('/gerenciar-multa/multas.html', protegerRota, protegerPerfil('FISCAL', '
 app.use('/gerenciar-multa/css', express.static(path.join(publicMultas, 'css')));
 app.use('/gerenciar-multa/js', express.static(path.join(publicMultas, 'js')));
 
+// ==========================================
+// CATEGORIAS DE INFRAÇÕES
+// ==========================================
+
+// Consultar categorias: Fiscal, Coordenador e Administrador
+app.get('/api/categorias-infracoes',
+    protegerRota,
+    protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'),
+    async (req, res) => {
+        try {
+            const { data, error } = await supabase
+                .from('categoria_infracao')
+                .select('id_categoria, nome, ativo')
+                .eq('ativo', true)
+                .order('nome', { ascending: true });
+
+            if (error) throw error;
+
+            return res.json(data || []);
+        } catch (error) {
+            console.error('Erro ao consultar categorias:', error);
+            return res.status(500).json({
+                sucesso: false,
+                mensagem: 'Não foi possível consultar as categorias.'
+            });
+        }
+    }
+);
+
+// Cadastrar categoria: Fiscal e Administrador
+app.post('/api/categorias-infracoes',
+    protegerRota,
+    protegerPerfil('FISCAL', 'ADMINISTRADOR'),
+    async (req, res) => {
+        try {
+            const nome = typeof req.body.nome === 'string'
+                ? req.body.nome.trim()
+                : '';
+
+            if (!nome) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Informe o nome da categoria.'
+                });
+            }
+
+            if (nome.length > 150) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'O nome da categoria deve ter até 150 caracteres.'
+                });
+            }
+
+            const { data: existente, error: erroConsulta } = await supabase
+                .from('categoria_infracao')
+                .select('id_categoria')
+                .ilike('nome', nome)
+                .limit(1)
+                .maybeSingle();
+
+            if (erroConsulta) throw erroConsulta;
+
+            if (existente) {
+                return res.status(409).json({
+                    sucesso: false,
+                    mensagem: 'Já existe uma categoria com esse nome.'
+                });
+            }
+
+            const { data, error } = await supabase
+                .from('categoria_infracao')
+                .insert({ nome })
+                .select('id_categoria, nome, ativo')
+                .single();
+
+            if (error) {
+                if (error.code === '23505') {
+                    return res.status(409).json({
+                        sucesso: false,
+                        mensagem: 'Já existe uma categoria com esse nome.'
+                    });
+                }
+                throw error;
+            }
+
+            return res.status(201).json({
+                sucesso: true,
+                mensagem: 'Categoria cadastrada com sucesso.',
+                categoria: data
+            });
+        } catch (error) {
+            console.error('Erro ao cadastrar categoria:', error);
+            return res.status(500).json({
+                sucesso: false,
+                mensagem: 'Não foi possível cadastrar a categoria.'
+            });
+        }
+    }
+);
+
+// Editar nome ou status da categoria: Fiscal e Administrador
+app.patch('/api/categorias-infracoes/:id',
+    protegerRota,
+    protegerPerfil('FISCAL', 'ADMINISTRADOR'),
+    async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+
+            if (!Number.isInteger(id) || id <= 0) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Identificador de categoria inválido.'
+                });
+            }
+
+            const payload = {};
+
+            if (Object.prototype.hasOwnProperty.call(req.body, 'nome')) {
+                if (
+                    typeof req.body.nome !== 'string' ||
+                    !req.body.nome.trim() ||
+                    req.body.nome.trim().length > 150
+                ) {
+                    return res.status(400).json({
+                        sucesso: false,
+                        mensagem: 'Informe um nome válido para a categoria.'
+                    });
+                }
+
+                payload.nome = req.body.nome.trim();
+            }
+
+            if (Object.prototype.hasOwnProperty.call(req.body, 'ativo')) {
+                if (typeof req.body.ativo !== 'boolean') {
+                    return res.status(400).json({
+                        sucesso: false,
+                        mensagem: 'Informe um status válido.'
+                    });
+                }
+
+                payload.ativo = req.body.ativo;
+            }
+
+            if (Object.keys(payload).length === 0) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Nenhum campo válido foi informado.'
+                });
+            }
+
+            if (payload.nome) {
+                const { data: existente, error: erroConsulta } = await supabase
+                    .from('categoria_infracao')
+                    .select('id_categoria')
+                    .ilike('nome', payload.nome)
+                    .neq('id_categoria', id)
+                    .limit(1)
+                    .maybeSingle();
+
+                if (erroConsulta) throw erroConsulta;
+
+                if (existente) {
+                    return res.status(409).json({
+                        sucesso: false,
+                        mensagem: 'Já existe outra categoria com esse nome.'
+                    });
+                }
+            }
+
+            const { data, error } = await supabase
+                .from('categoria_infracao')
+                .update(payload)
+                .eq('id_categoria', id)
+                .select('id_categoria, nome, ativo')
+                .maybeSingle();
+
+            if (error) {
+                if (error.code === '23505') {
+                    return res.status(409).json({
+                        sucesso: false,
+                        mensagem: 'Já existe outra categoria com esse nome.'
+                    });
+                }
+                throw error;
+            }
+
+            if (!data) {
+                return res.status(404).json({
+                    sucesso: false,
+                    mensagem: 'Categoria não encontrada.'
+                });
+            }
+
+            return res.json({
+                sucesso: true,
+                mensagem: 'Categoria atualizada com sucesso.',
+                categoria: data
+            });
+        } catch (error) {
+            console.error('Erro ao editar categoria:', error);
+            return res.status(500).json({
+                sucesso: false,
+                mensagem: 'Não foi possível atualizar a categoria.'
+            });
+        }
+    }
+);
+
+// ==========================================
+// CATÁLOGO DE INFRAÇÕES
+// ==========================================
+
+// Consultar catálogo: Fiscal, Coordenador e Administrador
+app.get('/api/catalogo-infracoes',
+    protegerRota,
+    protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'),
+    async (req, res) => {
+        try {
+            const { data, error } = await supabase
+                .from('catalogo_infracao')
+                .select(`
+                    *,
+                    categoria:categoria_infracao (
+                        id_categoria,
+                        nome
+                    )
+                `)
+                .order('codigo', { ascending: true });
+
+            if (error) throw error;
+
+            return res.json(data || []);
+        } catch (error) {
+            console.error('Erro ao consultar catálogo:', error);
+            return res.status(500).json({
+                sucesso: false,
+                mensagem: 'Não foi possível consultar o catálogo de infrações.'
+            });
+        }
+    }
+);
+
+// Cadastrar infração: Fiscal e Administrador
+app.post('/api/catalogo-infracoes',
+    protegerRota,
+    protegerPerfil('FISCAL', 'ADMINISTRADOR'),
+    async (req, res) => {
+        try {
+            const {
+                fk_categoria,
+                descricao,
+                dispositivo_conduta,
+                fundamentacao_legal,
+                ufm_minima,
+                ufm_maxima
+            } = req.body;
+
+            const categoriaId = Number(fk_categoria);
+
+            if (
+                !Number.isInteger(categoriaId) || categoriaId <= 0 ||
+                typeof descricao !== 'string' || !descricao.trim() ||
+                typeof dispositivo_conduta !== 'string' || !dispositivo_conduta.trim() ||
+                typeof fundamentacao_legal !== 'string' || !fundamentacao_legal.trim()
+            ) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Preencha a categoria, a descrição, o dispositivo da conduta e a fundamentação legal.'
+                });
+            }
+
+            if (
+                !Number.isInteger(ufm_minima) ||
+                !Number.isInteger(ufm_maxima) ||
+                ufm_minima < 1 ||
+                ufm_maxima < ufm_minima
+            ) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Informe valores de UFM válidos. O máximo deve ser igual ou superior ao mínimo.'
+                });
+            }
+
+            const { data: categoria, error: erroCategoria } = await supabase
+                .from('categoria_infracao')
+                .select('id_categoria')
+                .eq('id_categoria', categoriaId)
+                .eq('ativo', true)
+                .maybeSingle();
+
+            if (erroCategoria) throw erroCategoria;
+
+            if (!categoria) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'A categoria selecionada não existe ou está inativa.'
+                });
+            }
+
+            const payload = {
+                fk_categoria: categoriaId,
+                descricao: descricao.trim(),
+                dispositivo_conduta: dispositivo_conduta.trim(),
+                fundamentacao_legal: fundamentacao_legal.trim(),
+                ufm_minima,
+                ufm_maxima
+            };
+
+            const { data, error } = await supabase
+                .from('catalogo_infracao')
+                .insert(payload)
+                .select(`
+                    *,
+                    categoria:categoria_infracao (
+                        id_categoria,
+                        nome
+                    )
+                `)
+                .single();
+
+            if (error) throw error;
+
+            return res.status(201).json({
+                sucesso: true,
+                mensagem: 'Infração cadastrada com sucesso.',
+                infracao: data
+            });
+        } catch (error) {
+            console.error('Erro ao cadastrar infração:', error);
+            return res.status(500).json({
+                sucesso: false,
+                mensagem: 'Não foi possível cadastrar a infração.'
+            });
+        }
+    }
+);
+
+// Editar infração: Fiscal e Administrador
+app.patch('/api/catalogo-infracoes/:id',
+    protegerRota,
+    protegerPerfil('FISCAL', 'ADMINISTRADOR'),
+    async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+
+            if (!Number.isInteger(id) || id <= 0) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Identificador de infração inválido.'
+                });
+            }
+
+            const camposPermitidos = [
+                'fk_categoria',
+                'descricao',
+                'dispositivo_conduta',
+                'fundamentacao_legal',
+                'ufm_minima',
+                'ufm_maxima'
+            ];
+
+            const payload = {};
+
+            for (const campo of camposPermitidos) {
+                if (Object.prototype.hasOwnProperty.call(req.body, campo)) {
+                    payload[campo] = req.body[campo];
+                }
+            }
+
+            if (Object.keys(payload).length === 0) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Nenhum campo válido foi informado para edição.'
+                });
+            }
+
+            for (const campo of [
+                'descricao',
+                'dispositivo_conduta',
+                'fundamentacao_legal'
+            ]) {
+                if (
+                    Object.prototype.hasOwnProperty.call(payload, campo) &&
+                    (typeof payload[campo] !== 'string' || !payload[campo].trim())
+                ) {
+                    return res.status(400).json({
+                        sucesso: false,
+                        mensagem: `O campo ${campo} não pode ficar vazio.`
+                    });
+                }
+
+                if (typeof payload[campo] === 'string') {
+                    payload[campo] = payload[campo].trim();
+                }
+            }
+
+            if (Object.prototype.hasOwnProperty.call(payload, 'fk_categoria')) {
+                const categoriaId = Number(payload.fk_categoria);
+
+                if (!Number.isInteger(categoriaId) || categoriaId <= 0) {
+                    return res.status(400).json({
+                        sucesso: false,
+                        mensagem: 'Categoria inválida.'
+                    });
+                }
+
+                const { data: categoria, error: erroCategoria } = await supabase
+                    .from('categoria_infracao')
+                    .select('id_categoria')
+                    .eq('id_categoria', categoriaId)
+                    .eq('ativo', true)
+                    .maybeSingle();
+
+                if (erroCategoria) throw erroCategoria;
+
+                if (!categoria) {
+                    return res.status(400).json({
+                        sucesso: false,
+                        mensagem: 'A categoria selecionada não existe ou está inativa.'
+                    });
+                }
+
+                payload.fk_categoria = categoriaId;
+            }
+
+            for (const campo of ['ufm_minima', 'ufm_maxima']) {
+                if (
+                    Object.prototype.hasOwnProperty.call(payload, campo) &&
+                    (!Number.isInteger(payload[campo]) || payload[campo] < 1)
+                ) {
+                    return res.status(400).json({
+                        sucesso: false,
+                        mensagem: `O campo ${campo} deve ser um número inteiro igual ou superior a 1.`
+                    });
+                }
+            }
+
+            if (
+                Object.prototype.hasOwnProperty.call(payload, 'ufm_minima') ||
+                Object.prototype.hasOwnProperty.call(payload, 'ufm_maxima')
+            ) {
+                const { data: atual, error: erroConsulta } = await supabase
+                    .from('catalogo_infracao')
+                    .select('ufm_minima, ufm_maxima')
+                    .eq('id_catalogo', id)
+                    .maybeSingle();
+
+                if (erroConsulta) throw erroConsulta;
+
+                if (!atual) {
+                    return res.status(404).json({
+                        sucesso: false,
+                        mensagem: 'Infração não encontrada.'
+                    });
+                }
+
+                const minimo = payload.ufm_minima ?? atual.ufm_minima;
+                const maximo = payload.ufm_maxima ?? atual.ufm_maxima;
+
+                if (maximo < minimo) {
+                    return res.status(400).json({
+                        sucesso: false,
+                        mensagem: 'A UFM máxima não pode ser inferior à UFM mínima.'
+                    });
+                }
+            }
+
+            const { data, error } = await supabase
+                .from('catalogo_infracao')
+                .update(payload)
+                .eq('id_catalogo', id)
+                .select(`
+                    *,
+                    categoria:categoria_infracao (
+                        id_categoria,
+                        nome
+                    )
+                `)
+                .maybeSingle();
+
+            if (error) throw error;
+
+            if (!data) {
+                return res.status(404).json({
+                    sucesso: false,
+                    mensagem: 'Infração não encontrada.'
+                });
+            }
+
+            return res.json({
+                sucesso: true,
+                mensagem: 'Infração atualizada com sucesso.',
+                infracao: data
+            });
+        } catch (error) {
+            console.error('Erro ao editar infração:', error);
+            return res.status(500).json({
+                sucesso: false,
+                mensagem: 'Não foi possível atualizar a infração.'
+            });
+        }
+    }
+);
+
+// Ativar ou desativar infração: Fiscal e Administrador
+app.patch('/api/catalogo-infracoes/:id/status',
+    protegerRota,
+    protegerPerfil('FISCAL', 'ADMINISTRADOR'),
+    async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+            const { ativo } = req.body;
+
+            if (!Number.isInteger(id) || id <= 0) {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Identificador de infração inválido.'
+                });
+            }
+
+            if (typeof ativo !== 'boolean') {
+                return res.status(400).json({
+                    sucesso: false,
+                    mensagem: 'Informe um status válido.'
+                });
+            }
+
+            const { data, error } = await supabase
+                .from('catalogo_infracao')
+                .update({ ativo })
+                .eq('id_catalogo', id)
+                .select('*')
+                .maybeSingle();
+
+            if (error) throw error;
+
+            if (!data) {
+                return res.status(404).json({
+                    sucesso: false,
+                    mensagem: 'Infração não encontrada.'
+                });
+            }
+
+            return res.json({
+                sucesso: true,
+                mensagem: ativo
+                    ? 'Infração ativada com sucesso.'
+                    : 'Infração desativada com sucesso.',
+                infracao: data
+            });
+        } catch (error) {
+            console.error('Erro ao alterar status da infração:', error);
+            return res.status(500).json({
+                sucesso: false,
+                mensagem: 'Não foi possível alterar o status da infração.'
+            });
+        }
+    }
+);
+
+// ==========================================
 
 // ==========================================
 const STATUS_PROCESSO_VALIDOS = [
