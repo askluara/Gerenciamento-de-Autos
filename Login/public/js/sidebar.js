@@ -12,8 +12,7 @@
         ]],
         ['Infrações', 'infracoes', [
             ['/cadastro-infracao/cadastrar_infracao.html', 'Cadastrar Infração', 'fa-triangle-exclamation', 'cadastrar-infracao'],
-            ['/cadastro-infracao/pesquisar_infracao.html', 'Pesquisar Infrações', 'fa-shield-halved', 'pesquisar-infracao'],
-            ['/cadastro-infracao/editar_excluir_infracao.html', 'Editar / Excluir', 'fa-regular fa-pen-to-square', 'editar-infracao']
+            ['/cadastro-infracao/pesquisar_infracao.html', 'Pesquisar Infrações', 'fa-shield-halved', 'pesquisar-infracao']
         ]],
         ['Gerenciar Defesa', 'defesas', [
             ['/cadastro-defesa/registrar', 'Registrar Defesa', 'fa-file-circle-plus', 'registrar-defesa'],

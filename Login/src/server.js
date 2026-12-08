@@ -1442,10 +1442,28 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 numero_auto,
                 data_auto,
                 status_processo,
+                descricao_detalhada,
+                base_legal,
                 contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
-                infracao:infracao!fk_auto_infracao_id_auto (descricao, tipo, valor_base)
+                infracao:infracao!fk_auto_infracao_id_auto (
+                    descricao,
+                    tipo,
+                    artigo,
+                    valor_base,
+                    categoria_nome,
+                    dispositivo_conduta,
+                    ufm_minima,
+                    ufm_maxima,
+                    catalogo:fk_catalogo_infracao (
+                        codigo,
+                        descricao,
+                        ufm_minima,
+                        ufm_maxima
+                    )
+                )
             `)
             .not('status_processo', 'in', '("Encerrado com Multa","Arquivado")')
+            .eq('prazo_cobranca_suspenso', false)
             .order('data_auto', { ascending: false });
 
         if (error) throw error;
@@ -1453,7 +1471,27 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
         const pendentes = (data || []).map(auto => {
             const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
             const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
-            const ufms = parseInt(inf?.valor_base || 0);
+            const cat = inf?.catalogo
+                ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
+                : null;
+
+            const ufms = Number(
+                inf?.valor_base ??
+                inf?.ufm_minima ??
+                cat?.ufm_minima ??
+                0
+            );
+
+            const descricaoInfracao =
+                cat?.descricao ||
+                inf?.descricao ||
+                inf?.categoria_nome ||
+                inf?.tipo ||
+                inf?.dispositivo_conduta ||
+                auto.descricao_detalhada ||
+                inf?.artigo ||
+                auto.base_legal ||
+                '-';
 
             return {
                 id_auto: auto.id_auto,
@@ -1462,8 +1500,10 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 status_processo: auto.status_processo,
                 contribuinte: contrib?.nome || 'Não informado',
                 documento: contrib?.cpf || contrib?.cnpj || 'N/A',
-                descricao_infracao: inf?.descricao || '-',
+                descricao_infracao: descricaoInfracao,
                 ufms: ufms,
+                ufm_minima: inf?.ufm_minima ?? cat?.ufm_minima ?? null,
+                ufm_maxima: inf?.ufm_maxima ?? cat?.ufm_maxima ?? null,
                 valor_calculado: ufms * VALOR_UFM_REAIS
             };
         });
@@ -1580,6 +1620,7 @@ app.patch('/api/multas/:id', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRAD
         return res.status(500).json({ mensagem: 'Erro ao atualizar multa.' });
     }
 });
+
 
 // ==========================================
 // INICIAR SERVIDOR
