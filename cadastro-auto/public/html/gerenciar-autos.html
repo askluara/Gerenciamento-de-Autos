@@ -27,7 +27,61 @@
             <label>Assinatura do autuado<input id="assinatura_autuado" maxlength="255" placeholder="Informação ou referência da assinatura"></label>
             <label>URL do documento do auto<input id="url_auto" type="url" maxlength="500" placeholder="https://..."></label>
           </div>
+
+          <section id="secao-infracoes" class="secao-infracoes">
+            <h3>Infrações do auto</h3>
+            <p class="ajuda-infracoes">
+              Selecione as infrações que serão incluídas neste auto.
+              Os dados legais serão preenchidos automaticamente pelo catálogo.
+            </p>
+
+            <div id="area-selecao-infracao">
+              <label for="seletor-infracao">Infração do catálogo</label>
+              <select id="seletor-infracao">
+                <option value="">Carregando catálogo...</option>
+              </select>
+
+              <div id="detalhes-infracao" class="detalhes-infracao escondido">
+                <p><strong>Código:</strong> <span id="infracao-codigo"></span></p>
+                <p><strong>Categoria:</strong> <span id="infracao-categoria"></span></p>
+                <p><strong>Descrição:</strong> <span id="infracao-descricao"></span></p>
+                <p><strong>Conduta:</strong> <span id="infracao-conduta"></span></p>
+                <p><strong>Fundamentação legal:</strong> <span id="infracao-fundamentacao"></span></p>
+
+                <label for="ufm-aplicada">Valor aplicado (UFMS)</label>
+                <input id="ufm-aplicada" type="number" min="1" step="1">
+                <small id="limite-ufm"></small>
+
+                <button type="button" class="primario" id="adicionar-infracao">
+                  Adicionar infração
+                </button>
+              </div>
+            </div>
+
+            <div id="lista-infracoes-container">
+              <h4>Infrações selecionadas</h4>
+              <div class="tabela-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Descrição</th>
+                      <th>UFMS</th>
+                      <th>Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lista-infracoes">
+                    <tr>
+                      <td colspan="4">Nenhuma infração adicionada.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
           <div class="acoes"><button class="primario" type="submit" id="salvar">Cadastrar auto</button><button class="secundario" type="button" id="limpar">Limpar</button></div>
+
         </form>
       </section>
       <section id="painel-pesquisa" class="conteudo-aba escondido">

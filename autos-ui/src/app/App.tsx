@@ -38,6 +38,7 @@ type DbAuto = {
   tipo_infracao?: string | null;
   base_legal?: string | null;
   valor_base?: number | null;
+    infracao?: InfracaoAuto[] | null;
 
   responsavel_assinou?: boolean | null;
   testemunha_nome?: string | null;
@@ -47,6 +48,33 @@ type DbAuto = {
 };
 type Contribuinte = { id_contribuinte: string; nome?: string; razao_social?: string; cpf?: string; cnpj?: string; tipo?: string };
 type Fiscal = { matricula_fiscal: string; nome: string };
+type CatalogoInfracao = {
+  id_catalogo: number;
+  codigo: string;
+  descricao: string;
+  dispositivo_conduta: string;
+  fundamentacao_legal: string;
+  ufm_minima: number;
+  ufm_maxima: number;
+  ativo: boolean;
+  categoria?: {
+    id_categoria: number;
+    nome: string;
+  } | null;
+};
+
+type InfracaoAuto = {
+  id_infracao: string;
+  fk_catalogo_infracao: number;
+  codigo_catalogo: string;
+  categoria_nome?: string | null;
+  descricao: string;
+  dispositivo_conduta: string;
+  fundamentacao_legal: string;
+  valor_base: number;
+  ufm_minima: number;
+  ufm_maxima: number;
+};
 type Auto = {
   id: string;
   id_auto: string;
@@ -61,6 +89,7 @@ type Auto = {
   bairro: string;
 
   infracao: string;
+   infracoes: InfracaoAuto[];
   baseLegal: string;
   data: string;
   dataISO: string;
@@ -200,6 +229,12 @@ export default function App() {
   const [autos, setAutos] = useState<Auto[]>([]);
   const [contribuintes, setContribuintes] = useState<Contribuinte[]>([]);
   const [fiscais, setFiscais] = useState<Fiscal[]>([]);
+  const [catalogoInfracoes, setCatalogoInfracoes] = useState<CatalogoInfracao[]>([]);
+const [infracoesSelecionadas, setInfracoesSelecionadas] = useState<
+  { id_catalogo: number; ufm_aplicada: number }[]
+>([]);
+const [infracaoCatalogoSelecionada, setInfracaoCatalogoSelecionada] = useState<number | "">("");
+const [ufmAplicada, setUfmAplicada] = useState("");
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -258,6 +293,7 @@ const description = descricaoSalva.startsWith("Descrição: ")
     bairro: row.bairro || "",
 
     infracao: row.tipo_infracao || "Não informado",
+        infracoes: row.infracao || [],
     baseLegal: row.base_legal || "Não informado",
 
     data: formatDate(row.data_auto),
@@ -298,7 +334,20 @@ const description = descricaoSalva.startsWith("Descrição: ")
         const session = await api<{ logado: boolean; usuario?: Usuario }>("/api/verificar-sessao");
         if (!session.logado) { window.location.replace("/"); return; }
         if (active) setUsuario(session.usuario || null);
-await loadAutos(session.usuario?.perfil);
+
+const perfil = session.usuario?.perfil;
+
+if (perfil === "FISCAL") {
+  const catalogo = await api<CatalogoInfracao[]>("/api/catalogo-infracoes");
+
+  if (active) {
+    setCatalogoInfracoes(
+      (catalogo || []).filter((item) => item.ativo === true)
+    );
+  }
+}
+
+await loadAutos(perfil);
       } catch (error) {
         if (active) showNotice(error instanceof Error ? error.message : "Não foi possível carregar o sistema.");
       } finally { if (active) setLoading(false); }
@@ -322,12 +371,19 @@ function navigate(next: Screen) {
     return;
   }
 
+  if (next === "novo") {
+    setInfracoesSelecionadas([]);
+    setInfracaoCatalogoSelecionada("");
+    setUfmAplicada("");
+  }
+
   setScreen(next);
   setSidebarOpen(false);
   setSelectedAuto(null);
   setEditMode(false);
 }
-  
+
+
 
   async function handleCreateAuto(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true);
@@ -337,12 +393,11 @@ function navigate(next: Screen) {
     const dataFim = String(form.get("data_fim") || "");
     const horaFim = String(form.get("hora_fim") || "");
     const descricao = String(form.get("descricao_detalhada") || "").trim();
-    const tipoInfracao = String(form.get("tipo_infracao") || "").trim();
-    const baseLegal = String(form.get("base_legal") || "").trim();
+
 
     // Captura dos novos campos do formulário
     const localOcorrencia = String(form.get("local_ocorrencia") || "").trim();
-    const valorBase = String(form.get("valor_base") || "").trim();
+
     const rua = String(form.get("rua") || "").trim();
     const numero = String(form.get("numero") || "").trim();
     const bairro = String(form.get("bairro") || "").trim();
@@ -361,6 +416,11 @@ function navigate(next: Screen) {
     if (imagens.length > 6 || imagens.some((file) => !file.type.startsWith("image/") || file.size > 2 * 1024 * 1024)) {
       showNotice("Adicione até 6 imagens, cada uma com no máximo 2 MB."); setBusy(false); return;
     }
+    if (infracoesSelecionadas.length === 0) {
+  showNotice("Adicione pelo menos uma infração antes de cadastrar o auto.");
+  setBusy(false);
+  return;
+}
     const prazo = new Date(`${dataInicio}T12:00:00`); prazo.setDate(prazo.getDate() + 15);
 
     try {
@@ -378,7 +438,7 @@ function navigate(next: Screen) {
         data_auto: dataInicio,
         prazo_defesa: prazo.toISOString().slice(0, 10),
         local_ocorrencia: localOcorrencia,
-        valor_base: valorBase ? Number(valorBase) : null,
+
         rua: rua || null,
         numero: numero || null,
         bairro: bairro || null,
@@ -391,25 +451,33 @@ function navigate(next: Screen) {
         cnae: String(form.get("cnae") || "").trim(),
         inicio_fiscalizacao: `${dataInicio}T${horaInicio}:00`,
         fim_fiscalizacao: `${dataFim}T${horaFim}:00`,
-        tipo_infracao: tipoInfracao,
-        base_legal: baseLegal,
+
         responsavel_assinou: assinou === "Sim",
         assinatura_autuado: assinou,
         testemunha_nome: testemunhaNome || null,
         testemunha_matricula: testemunhaMatricula || null,
         observacoes: observacoes || null,
+        infracoes: infracoesSelecionadas.map((item) => ({
+  id_catalogo: item.id_catalogo,
+  ufm_aplicada: item.ufm_aplicada,
+})),
         imagens_urls: imagensUrls,
       };
 
       const created = await api<DbAuto>("/api/autos", { method: "POST", body: JSON.stringify(payload) });
-      await loadAutos();
-      showNotice(`Auto ${created.numero_auto || payload.numero_auto} cadastrado com sucesso.${created.contribuinte_criado ? " Novo contribuinte cadastrado." : ""}`);
-      navigate("autos");
+await loadAutos();
+
+setInfracoesSelecionadas([]);
+setInfracaoCatalogoSelecionada("");
+setUfmAplicada("");
+
+showNotice(`Auto ${created.numero_auto || payload.numero_auto} cadastrado com sucesso.${created.contribuinte_criado ? " Novo contribuinte cadastrado." : ""}`);
+navigate("autos");
     } catch (error) { showNotice(error instanceof Error ? error.message : "Não foi possível cadastrar o auto."); }
     finally { setBusy(false); }
   }
 
-  
+
 async function handleUpdateAuto(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
 
@@ -425,7 +493,6 @@ async function handleUpdateAuto(event: FormEvent<HTMLFormElement>) {
 
   setBusy(true);
   const form = new FormData(event.currentTarget);
-  const valorBase = String(form.get("valor_base") || "").trim();
 
   const imagensAtuais = selectedAuto.imagens || [];
   const imagens = form.getAll("imagens").filter(
@@ -471,9 +538,8 @@ async function handleUpdateAuto(event: FormEvent<HTMLFormElement>) {
       numero_auto: String(form.get("numero_auto") || "").trim(),
       data_auto: String(form.get("data_auto") || ""),
       local_ocorrencia: String(form.get("local_ocorrencia") || "").trim(),
-      valor_base: valorBase ? Number(valorBase) : null,
-      tipo_infracao: String(form.get("tipo_infracao") || "").trim() || undefined,
-      base_legal: String(form.get("base_legal") || "").trim() || undefined,
+
+
       descricao_detalhada: String(form.get("descricao_detalhada") || "").trim(),
       status_processo: statusToDb[form.get("status_processo") as Status] || "Em Aberto",
       prazo_defesa: String(form.get("prazo_defesa") || "") || null,
@@ -634,38 +700,183 @@ const podeGerenciarAuto = (auto: Auto) =>
     </Field>
   </div>
 </FormSection>
-              <FormSection
+
+<FormSection
   number="04"
-  title="Enquadramento da infração"
-  description="Selecione a natureza da infração, informe o fundamento legal e o valor base."
+  title="Infrações do auto"
+  description="Selecione uma ou mais infrações do catálogo oficial. Os dados legais serão preenchidos automaticamente."
 >
-  <div className="grid gap-4 md:grid-cols-3">
-    <Field label="Tipo de infração" required>
-      <select name="tipo_infracao" required defaultValue="" className={inputClass}>
-        <option value="" disabled>Selecione o tipo de infração</option>
-        <option>Sanitária</option>
-        <option>Ambiental</option>
-        <option>Posturas municipais</option>
-        <option>Funcionamento irregular</option>
-        <option>Outra</option>
+  <div className="space-y-4">
+    <Field label="Infração do catálogo">
+      <select
+        value={infracaoCatalogoSelecionada}
+        onChange={(event) => {
+          const id = event.target.value ? Number(event.target.value) : "";
+          setInfracaoCatalogoSelecionada(id);
+
+          const item = catalogoInfracoes.find(
+            (infracao) => infracao.id_catalogo === id
+          );
+
+          setUfmAplicada(item ? String(item.ufm_minima) : "");
+        }}
+        className={inputClass}
+      >
+        <option value="">Selecione uma infração</option>
+        {catalogoInfracoes.map((item) => (
+          <option key={item.id_catalogo} value={item.id_catalogo}>
+            {item.codigo} - {item.descricao}
+          </option>
+        ))}
       </select>
     </Field>
 
-    <Field label="Base legal" required>
-      <input name="base_legal" required className={inputClass} placeholder="Lei, artigo, inciso ou dispositivo legal" />
-    </Field>
+    {(() => {
+      const item = catalogoInfracoes.find(
+        (infracao) => infracao.id_catalogo === infracaoCatalogoSelecionada
+      );
 
-   <Field label="Valor base da multa (UFMs)">
-            <input name="valor_base" type="number" step="0.01" className={inputClass} placeholder="Ex: 15" />
+      if (!item) return null;
+
+      const valorFixo = item.ufm_minima === item.ufm_maxima;
+
+      return (
+        <div className="space-y-3 border border-border bg-muted/30 p-4">
+          <p><b>Código:</b> {item.codigo}</p>
+          <p><b>Categoria:</b> {item.categoria?.nome || "Não informada"}</p>
+          <p><b>Descrição:</b> {item.descricao}</p>
+          <p><b>Conduta:</b> {item.dispositivo_conduta}</p>
+          <p><b>Fundamentação legal:</b> {item.fundamentacao_legal}</p>
+
+          <Field label="Valor aplicado (UFMs)">
+            <input
+              type="number"
+              min={item.ufm_minima}
+              max={item.ufm_maxima}
+              step="1"
+              value={ufmAplicada}
+              disabled={valorFixo}
+              onChange={(event) => setUfmAplicada(event.target.value)}
+              className={inputClass}
+            />
           </Field>
+
+          <p className="text-xs text-muted-foreground">
+            {valorFixo
+              ? `Valor fixo: ${item.ufm_minima} UFMs.`
+              : `Escolha um valor inteiro entre ${item.ufm_minima} e ${item.ufm_maxima} UFMs.`}
+          </p>
+
+          <button
+            type="button"
+            className="bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"
+            onClick={() => {
+              const valor = Number(ufmAplicada);
+
+              if (
+                !Number.isInteger(valor) ||
+                valor < item.ufm_minima ||
+                valor > item.ufm_maxima
+              ) {
+                showNotice(
+                  `Informe um valor inteiro entre ${item.ufm_minima} e ${item.ufm_maxima} UFMs.`
+                );
+                return;
+              }
+
+              if (
+                infracoesSelecionadas.some(
+                  (infracao) => infracao.id_catalogo === item.id_catalogo
+                )
+              ) {
+                showNotice("Essa infração já foi adicionada ao auto.");
+                return;
+              }
+
+              setInfracoesSelecionadas((atuais) => [
+                ...atuais,
+                {
+                  id_catalogo: item.id_catalogo,
+                  ufm_aplicada: valor,
+                },
+              ]);
+
+              setInfracaoCatalogoSelecionada("");
+              setUfmAplicada("");
+            }}
+          >
+            Adicionar infração
+          </button>
         </div>
-      </FormSection>
+      );
+    })()}
+
+    <div className="space-y-3">
+      <h4 className="font-bold">Infrações selecionadas</h4>
+
+      {infracoesSelecionadas.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nenhuma infração adicionada.
+        </p>
+      ) : (
+        infracoesSelecionadas.map((selecionada) => {
+          const item = catalogoInfracoes.find(
+            (infracao) => infracao.id_catalogo === selecionada.id_catalogo
+          );
+
+          if (!item) return null;
+
+          return (
+            <div
+              key={selecionada.id_catalogo}
+              className="flex items-start justify-between gap-3 border border-border p-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-bold">{item.codigo}</p>
+                <p className="text-sm">{item.descricao}</p>
+                <p className="text-xs text-muted-foreground">
+                  {selecionada.ufm_aplicada} UFMs
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="shrink-0 text-sm font-bold text-red-600"
+                onClick={() =>
+                  setInfracoesSelecionadas((atuais) =>
+                    atuais.filter(
+                      (infracao) =>
+                        infracao.id_catalogo !== selecionada.id_catalogo
+                    )
+                  )
+                }
+              >
+                Remover
+              </button>
+            </div>
+          );
+        })
+      )}
+    </div>
+  </div>
+</FormSection>
+
               <FormSection number="05" title="Assinatura do responsável" description="Informe se o responsável pelo estabelecimento assinou o auto."><Field label="O responsável assinou o auto?" required><select name="responsavel_assinou" required defaultValue="" className={inputClass}><option value="" disabled>Selecione uma opção</option><option value="Sim">Sim</option><option value="Não">Não</option></select></Field></FormSection>
               <FormSection number="06" title="Testemunha" description="Registre os dados da testemunha, se houver. Preferencialmente outro agente de fiscalização."><div className="grid gap-4 md:grid-cols-2"><Field label="Nome da testemunha"><input name="testemunha_nome" className={inputClass} placeholder="Nome completo" /></Field><Field label="Matrícula da testemunha"><input name="testemunha_matricula" className={inputClass} placeholder="Matrícula funcional" /></Field></div></FormSection>
               <FormSection number="07" title="Agente responsável pela lavratura" description="O agente responsável é identificado automaticamente pela sessão autenticada."><div className="grid gap-4 md:grid-cols-2"><Field label="Agente de fiscalização"><input readOnly value={fiscais.find((f) => f.matricula_fiscal === usuario?.matricula_fiscal)?.nome || usuario?.nome || "Agente não identificado"} className={`${inputClass} bg-muted`} /></Field><Field label="Matrícula"><input readOnly value={usuario?.matricula_fiscal || "Matrícula não vinculada à sessão"} className={`${inputClass} bg-muted`} /></Field></div></FormSection>
               <FormSection number="08" title="Observações" description="Acrescente informações complementares relevantes para o processo."><Field label="Observações"><textarea name="observacoes" rows={4} className="w-full resize-y border border-border bg-white p-3.5 text-sm outline-none focus:border-primary" placeholder="Informações adicionais..." /></Field></FormSection>
               <FormSection number="09" title="Imagens da fiscalização" description="Adicione fotografias que documentem a ocorrência (até 6 imagens, 2 MB cada)."><Field label="Adicionar imagens"><input name="imagens" type="file" accept="image/*" multiple className="block w-full border border-dashed border-border bg-muted/30 p-4 text-sm file:mr-4 file:border-0 file:bg-primary file:px-4 file:py-2 file:font-bold file:text-primary-foreground" /></Field><p className="mt-2 text-xs text-muted-foreground">As imagens serão armazenadas no Supabase Storage, no bucket autos-evidencias.</p></FormSection>
-            </div><aside><div className="sticky top-24 border border-border bg-card"><div className="border-b border-border p-5"><p className="font-['Segoe_UI'] text-lg font-bold">Resumo da lavratura</p></div><div className="space-y-5 p-5">{[["Número do auto", "Informado pelo fiscal"], ["Agente responsável", fiscais.find((f) => f.matricula_fiscal === usuario?.matricula_fiscal)?.nome || usuario?.nome || "Sessão autenticada"], ["Prazo de defesa", "15 dias após o início"], ["Situação inicial", "Em Aberto"]].map(([label, value]) => <div key={label}><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold">{value}</p></div>)}<div className="border-l-2 border-amber-500 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"><b>Atenção:</b> confira os dados antes de gerar o auto.</div><button disabled={busy} type="submit" className="flex h-12 w-full items-center justify-center gap-2 bg-primary text-sm font-bold text-primary-foreground disabled:opacity-60"><FilePlus2 size={18} /> {busy ? "Salvando..." : "Gerar auto"}</button><button type="reset" className="h-11 w-full border border-border text-sm font-bold hover:bg-muted">Limpar formulário</button></div></div></aside></form></div>}
+            </div><aside><div className="sticky top-24 border border-border bg-card"><div className="border-b border-border p-5"><p className="font-['Segoe_UI'] text-lg font-bold">Resumo da lavratura</p></div><div className="space-y-5 p-5">{[["Número do auto", "Informado pelo fiscal"], ["Agente responsável", fiscais.find((f) => f.matricula_fiscal === usuario?.matricula_fiscal)?.nome || usuario?.nome || "Sessão autenticada"], ["Prazo de defesa", "15 dias após o início"], ["Situação inicial", "Em Aberto"]].map(([label, value]) => <div key={label}><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold">{value}</p></div>)}<div className="border-l-2 border-amber-500 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"><b>Atenção:</b> confira os dados antes de gerar o auto.</div><button disabled={busy} type="submit" className="flex h-12 w-full items-center justify-center gap-2 bg-primary text-sm font-bold text-primary-foreground disabled:opacity-60"><FilePlus2 size={18} /> {busy ? "Salvando..." : "Gerar auto"}</button><button
+  type="reset"
+  onClick={() => {
+    setInfracoesSelecionadas([]);
+    setInfracaoCatalogoSelecionada("");
+    setUfmAplicada("");
+  }}
+  className="h-11 w-full border border-border text-sm font-bold hover:bg-muted"
+>
+  Limpar formulário
+</button></div></div></aside></form></div>}
 
         </main>
       </div>
@@ -681,7 +892,7 @@ const podeGerenciarAuto = (auto: Auto) =>
     }
   >
     <aside id="auto-impressao" className="h-full w-full max-w-[900px] overflow-y-auto bg-background shadow-2xl">
-    
+
 <div className="sticky top-0 z-10 flex items-center justify-end gap-2 border-b border-border bg-background px-5 py-4 print:hidden">
 
   {!editMode && (
@@ -726,15 +937,44 @@ const podeGerenciarAuto = (auto: Auto) =>
 
             <div className="space-y-5">
               <section className="border border-border bg-card">
-                <h3 className="border-b border-border p-4 font-bold">
-                  00 — Identificação do auto
-                </h3>
-                <div className="grid gap-4 p-4 sm:grid-cols-2">
-                  <DetailField label="Número do auto" value={selectedAuto.id} />
-                  <DetailField label="Data da lavratura" value={selectedAuto.data} />
-                  <DetailField label="Prazo de defesa" value={formatDate(selectedAuto.prazo)} />
-                </div>
-              </section>
+  <h3 className="border-b border-border p-4 font-bold">
+    04 — Infrações do auto
+  </h3>
+
+  <div className="space-y-4 p-4">
+    {selectedAuto.infracoes.length === 0 ? (
+      <p className="text-sm text-muted-foreground">
+        Nenhuma infração registrada.
+      </p>
+    ) : (
+      selectedAuto.infracoes.map((item) => (
+        <div
+          key={item.id_infracao}
+          className="space-y-2 border border-border p-4"
+        >
+          <p className="font-bold">
+            {item.codigo_catalogo || "Infração"}
+            {item.categoria_nome ? ` — ${item.categoria_nome}` : ""}
+          </p>
+
+          <DetailField label="Descrição" value={item.descricao} />
+          <DetailField
+            label="Conduta"
+            value={item.dispositivo_conduta || "Não informada"}
+          />
+          <DetailField
+            label="Fundamentação legal"
+            value={item.fundamentacao_legal || "Não informada"}
+          />
+          <DetailField
+            label="Valor aplicado"
+            value={`${item.valor_base} UFMs`}
+          />
+        </div>
+      ))
+    )}
+  </div>
+</section>
 
               <section className="border border-border bg-card">
                 <h3 className="border-b border-border p-4 font-bold">
@@ -934,16 +1174,56 @@ const podeGerenciarAuto = (auto: Auto) =>
               <Field label="Local da ocorrência" required>
                 <input name="local_ocorrencia" required defaultValue={selectedAuto.local === "—" ? "" : selectedAuto.local} className={inputClass} />
               </Field>
-              <Field label="Valor base da multa (UFMs)">
-                <input name="valor_base" type="number" step="0.01" defaultValue={selectedAuto.valor_base ?? (selectedAuto.valor === "—" ? "" : selectedAuto.valor)} className={inputClass} placeholder="Ex: 15" />
-              </Field>
+
               <Field label="Prazo de defesa">
                 <input name="prazo_defesa" type="date" defaultValue={selectedAuto.prazo?.slice(0, 10) || ""} className={inputClass} />
               </Field>
               <Field label="Descrição detalhada" required>
                 <textarea name="descricao_detalhada" required rows={6} defaultValue={selectedAuto.descricao} className="w-full border border-border bg-white p-3.5 text-sm outline-none focus:border-primary" />
               </Field>
-              
+              <section className="border border-border bg-card">
+  <h3 className="border-b border-border p-4 font-bold">
+    Infrações lavradas
+  </h3>
+
+  <div className="space-y-4 p-4">
+    {selectedAuto.infracoes.length === 0 ? (
+      <p className="text-sm text-muted-foreground">
+        Nenhuma infração registrada.
+      </p>
+    ) : (
+      selectedAuto.infracoes.map((item) => (
+        <div
+          key={item.id_infracao}
+          className="space-y-2 border border-border p-4"
+        >
+          <p className="font-bold">
+            {item.codigo_catalogo} — {item.categoria_nome || "Infração"}
+          </p>
+
+          <DetailField label="Descrição" value={item.descricao} />
+          <DetailField
+            label="Conduta"
+            value={item.dispositivo_conduta || "Não informada"}
+          />
+          <DetailField
+            label="Fundamentação legal"
+            value={item.fundamentacao_legal || "Não informada"}
+          />
+          <DetailField
+            label="Valor aplicado"
+            value={`${item.valor_base} UFMs`}
+          />
+        </div>
+      ))
+    )}
+
+    <p className="text-xs text-muted-foreground">
+      As infrações e seus enquadramentos não podem ser alterados após a lavratura.
+    </p>
+  </div>
+</section>
+
 <FormSection
   number="09"
   title="Imagens da fiscalização"

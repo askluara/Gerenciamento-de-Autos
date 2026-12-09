@@ -1162,13 +1162,20 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
         if (error) throw error;
 
         // Formata os dados unificando os relacionamentos para o frontend
-        const resultado = (data || []).map(auto => {
-            const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
+               const resultado = (data || []).map(auto => {
+            const infracoes = Array.isArray(auto.infracao)
+                ? auto.infracao
+                : auto.infracao
+                    ? [auto.infracao]
+                    : [];
+
+            const inf = infracoes[0] || null;
             const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
             const fisc = Array.isArray(auto.fiscal) ? auto.fiscal[0] : auto.fiscal;
 
             return {
                 ...auto,
+                infracao: infracoes,
                 local: auto.local_ocorrencia || null,
                 local_ocorrencia: auto.local_ocorrencia || null,
                 valor_base: inf?.valor_base ?? null,
@@ -1263,6 +1270,99 @@ function camposAuto(payload) {
     for (const campo of permitidos) if (payload[campo] !== undefined) resultado[campo] = payload[campo] === '' ? null : payload[campo];
     return resultado;
 }
+async function prepararInfracoesAuto(selecionadas, idAuto) {
+    if (!Array.isArray(selecionadas) || selecionadas.length === 0) {
+        throw new Error('Selecione pelo menos uma infração para o auto.');
+    }
+
+    const ids = selecionadas.map(item => Number(item?.id_catalogo));
+
+    if (ids.some(id => !Number.isSafeInteger(id) || id <= 0)) {
+        throw new Error('Uma ou mais infrações selecionadas são inválidas.');
+    }
+
+    if (new Set(ids).size !== ids.length) {
+        throw new Error('A mesma infração não pode ser adicionada duas vezes ao mesmo auto.');
+    }
+
+    const { data: catalogo, error } = await supabase
+        .from('catalogo_infracao')
+        .select(`
+            id_catalogo,
+            codigo,
+            descricao,
+            dispositivo_conduta,
+            fundamentacao_legal,
+            ufm_minima,
+            ufm_maxima,
+            ativo,
+            categoria:categoria_infracao (
+                id_categoria,
+                nome
+            )
+        `)
+        .in('id_catalogo', ids)
+        .eq('ativo', true);
+
+    if (error) throw error;
+
+    if (!catalogo || catalogo.length !== ids.length) {
+        throw new Error('Uma ou mais infrações não existem ou estão inativas no catálogo.');
+    }
+
+    return selecionadas.map(item => {
+        const idCatalogo = Number(item.id_catalogo);
+        const infracao = catalogo.find(
+            registro => Number(registro.id_catalogo) === idCatalogo
+        );
+
+        if (!infracao) {
+            throw new Error('Não foi possível localizar uma infração selecionada.');
+        }
+
+        const valorAplicado = Number(item.ufm_aplicada);
+        const minimo = Number(infracao.ufm_minima);
+        const maximo = Number(infracao.ufm_maxima);
+
+        if (
+            !Number.isInteger(valorAplicado) ||
+            !Number.isInteger(minimo) ||
+            !Number.isInteger(maximo) ||
+            valorAplicado < minimo ||
+            valorAplicado > maximo
+        ) {
+            throw new Error(
+                `O valor aplicado à infração ${infracao.codigo} deve estar entre ${minimo} e ${maximo} UFMS.`
+            );
+        }
+
+        if (minimo === maximo && valorAplicado !== minimo) {
+            throw new Error(
+                `A infração ${infracao.codigo} possui valor fixo de ${minimo} UFMS.`
+            );
+        }
+
+        const categoria = Array.isArray(infracao.categoria)
+            ? infracao.categoria[0]
+            : infracao.categoria;
+
+        return {
+            id_infracao: require('crypto').randomUUID(),
+            fk_auto_infracao_id_auto: idAuto,
+            fk_catalogo_infracao: infracao.id_catalogo,
+            codigo_catalogo: infracao.codigo,
+            categoria_nome: categoria?.nome || null,
+            descricao: infracao.descricao,
+            dispositivo_conduta: infracao.dispositivo_conduta,
+            fundamentacao_legal: infracao.fundamentacao_legal,
+            tipo: categoria?.nome || null,
+            artigo: infracao.fundamentacao_legal,
+            valor_base: valorAplicado,
+            ufm_minima: minimo,
+            ufm_maxima: maximo
+        };
+    });
+}
 // Função auxiliar para buscar o auto com todas as suas relações montadas
 async function buscarAutoCompleto(idAuto) {
     const { data: auto, error } = await supabase
@@ -1278,12 +1378,19 @@ async function buscarAutoCompleto(idAuto) {
 
     if (error || !auto) return null;
 
-    const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
+    const infracoes = Array.isArray(auto.infracao)
+        ? auto.infracao
+        : auto.infracao
+            ? [auto.infracao]
+            : [];
+
+    const inf = infracoes[0] || null;
     const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
     const fisc = Array.isArray(auto.fiscal) ? auto.fiscal[0] : auto.fiscal;
 
-    return {
+        return {
         ...auto,
+        infracao: infracoes,
         local: auto.local_ocorrencia || null,
         local_ocorrencia: auto.local_ocorrencia || null,
         valor_base: inf?.valor_base ?? null,
@@ -1304,44 +1411,53 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL'), async (req, res) 
     const matricula = req.session.usuario?.matricula_fiscal;
     if (!matricula) return res.status(403).json({ mensagem: 'A sessão não está vinculada a uma matrícula de fiscal.' });
     try {
-        const body = req.body || {};
-        if (!body.numero_auto || !body.data_auto || !body.tipo_infracao || !body.base_legal) {
-            return res.status(400).json({ mensagem: 'Informe número, data, tipo de infração e base legal.' });
-        }
-		const valorUfms = body.valor_base === undefined || body.valor_base === ''
-    ? null
-    : Number(body.valor_base);
+                const body = req.body || {};
 
-if (valorUfms !== null && (!Number.isInteger(valorUfms) || valorUfms < 0)) {
-    return res.status(400).json({
-        mensagem: 'O valor da multa deve ser um número inteiro positivo, informado em UFMS.'
-    });
-}
+        if (!body.numero_auto || !body.data_auto) {
+            return res.status(400).json({
+                mensagem: 'Informe o número e a data do auto.'
+            });
+        }
+
+        // Valida as infrações e monta os registros com dados oficiais do catálogo.
+        const idAuto = gerarIdAuto();
+        const infracoesParaSalvar = await prepararInfracoesAuto(
+            body.infracoes,
+            idAuto
+        );
+
         const contribuinte = await localizarOuCriarContribuinte(body);
-        const contribuinteId = contribuinte.id;
+
         const auto = {
             ...camposAuto(body),
-            id_auto: gerarIdAuto(),
+            id_auto: idAuto,
             fk_fiscal_matricula: matricula,
-            fk_contribuinte_id_contribuinte: contribuinteId,
+            fk_contribuinte_id_contribuinte: contribuinte.id,
             status_processo: body.status_processo || 'Em Aberto'
         };
-        if (!STATUS_PROCESSO_VALIDOS.includes(auto.status_processo)) throw new Error('Status de processo inválido.');
 
-        const { data: criado, error: autoErro } = await supabase.from('auto_infracao').insert(auto).select().single();
+        if (!STATUS_PROCESSO_VALIDOS.includes(auto.status_processo)) {
+            throw new Error('Status de processo inválido.');
+        }
+
+        const { data: criado, error: autoErro } = await supabase
+            .from('auto_infracao')
+            .insert(auto)
+            .select()
+            .single();
+
         if (autoErro) throw autoErro;
 
-        const { error: infracaoErro } = await supabase.from('infracao').insert({
-            id_infracao: require('crypto').randomUUID(),
-            descricao: body.descricao_infracao || body.descricao_detalhada || null,
-            tipo: body.tipo_infracao,
-            artigo: body.base_legal,
-           valor_base: valorUfms,
-            fk_auto_infracao_id_auto: criado.id_auto
-        });
+        const { error: infracaoErro } = await supabase
+            .from('infracao')
+            .insert(infracoesParaSalvar);
 
         if (infracaoErro) {
-            await supabase.from('auto_infracao').delete().eq('id_auto', criado.id_auto);
+            await supabase
+                .from('auto_infracao')
+                .delete()
+                .eq('id_auto', criado.id_auto);
+
             throw infracaoErro;
         }
 
@@ -1359,19 +1475,24 @@ app.patch('/api/autos/:id', protegerRota, protegerPerfil('FISCAL'), async (req, 
     const matricula = req.session.usuario?.matricula_fiscal;
     if (!matricula) return res.status(403).json({ mensagem: 'Somente o fiscal responsável pode editar este auto.' });
     try {
-        const payload = camposAuto(req.body || {});
-		const valorUfms = req.body?.valor_base === undefined
-    ? undefined
-    : req.body.valor_base === ''
-        ? null
-        : Number(req.body.valor_base);
+        const camposProtegidos = [
+            'infracoes',
+            'tipo_infracao',
+            'base_legal',
+            'descricao_infracao',
+            'valor_base'
+        ];
 
-if (valorUfms !== undefined && valorUfms !== null &&
-    (!Number.isInteger(valorUfms) || valorUfms < 0)) {
-    return res.status(400).json({
-        mensagem: 'O valor da multa deve ser um número inteiro positivo, informado em UFMS.'
-    });
-}
+        if (camposProtegidos.some(campo =>
+            Object.prototype.hasOwnProperty.call(req.body || {}, campo)
+        )) {
+            return res.status(400).json({
+                mensagem: 'As infrações e seus enquadramentos não podem ser alterados após a lavratura do auto.'
+            });
+        }
+
+        const payload = camposAuto(req.body || {});
+
 
         const { data: autoAtual, error: buscaErro } = await supabase.from('auto_infracao').select('id_auto')
             .eq('id_auto', req.params.id).eq('fk_fiscal_matricula', matricula).maybeSingle();
@@ -1384,26 +1505,13 @@ if (valorUfms !== undefined && valorUfms !== null &&
             const { error } = await supabase.from('auto_infracao').update(payload).eq('id_auto', req.params.id).eq('fk_fiscal_matricula', matricula);
             if (error) throw error;
         }
-
-        if (req.body?.tipo_infracao !== undefined || req.body?.base_legal !== undefined || req.body?.descricao_infracao !== undefined || req.body?.valor_base !== undefined) {
-            const atualizacao = {};
-            if (req.body.tipo_infracao !== undefined) atualizacao.tipo = req.body.tipo_infracao;
-            if (req.body.base_legal !== undefined) atualizacao.artigo = req.body.base_legal;
-            if (req.body.descricao_infracao !== undefined) atualizacao.descricao = req.body.descricao_infracao;
-            if (valorUfms !== undefined) atualizacao.valor_base = valorUfms;
-
-            const { data: inf, error: infBuscaErro } = await supabase.from('infracao').select('id_infracao').eq('fk_auto_infracao_id_auto', req.params.id).limit(1).maybeSingle();
-            if (infBuscaErro) throw infBuscaErro;
-
-            if (inf) {
-                const { error } = await supabase.from('infracao').update(atualizacao).eq('id_infracao', inf.id_infracao);
-                if (error) throw error;
-            } else {
-                const { error } = await supabase.from('infracao').insert({ id_infracao: require('crypto').randomUUID(), fk_auto_infracao_id_auto: req.params.id, ...atualizacao });
-                if (error) throw error;
-            }
+        if (camposProtegidos.some(campo =>
+            Object.prototype.hasOwnProperty.call(req.body || {}, campo)
+        )) {
+            return res.status(400).json({
+                mensagem: 'As infrações e seus enquadramentos não podem ser alterados após a lavratura do auto.'
+            });
         }
-
         // Retorna o objeto completo atualizado
         const autoCompleto = await buscarAutoCompleto(req.params.id);
         return res.json(autoCompleto);
