@@ -1,5 +1,5 @@
 (function () {
-    const CACHE_KEY = 'sigai-sidebar-permissions-v3';
+    const CACHE_KEY = 'sigai-sidebar-permissions-v4';
     const grupos = [
         ['Autos de Infração', null, [
             ['/home', 'Dashboard', 'fa-house', 'dashboard'],
@@ -24,7 +24,7 @@
             ['/cadastro-defesa/registrar', 'Registrar Defesa', 'fa-file-circle-plus', 'registrar-defesa'],
             ['/cadastro-defesa/gerenciar', 'Gerenciar Defesas', 'fa-folder-open', 'gerenciar-defesas']
         ]],
-        ['Multas', 'infracoes', [
+        ['Multas', 'multas', [
             ['/gerenciar-multa/multas.html', 'Gestão de Multas', 'fa-file-invoice-dollar', 'gerenciar-multa']
         ]]
     ];
@@ -35,14 +35,18 @@
         try {
             const cache = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
             const permissoes = cache?.permissoes;
-            if (typeof permissoes?.fiscais === 'boolean' && typeof permissoes?.infracoes === 'boolean' && typeof permissoes?.pareceres === 'boolean' && typeof permissoes?.defesas === 'boolean') {
+            if (typeof permissoes?.fiscais === 'boolean'
+                && typeof permissoes?.infracoes === 'boolean'
+                && typeof permissoes?.pareceres === 'boolean'
+                && typeof permissoes?.defesas === 'boolean'
+                && typeof permissoes?.multas === 'boolean') {
                 perfilEmCache = cache?.perfil || '';
                 return permissoes;
             }
         } catch (error) {
             try { sessionStorage.removeItem(CACHE_KEY); } catch {}
         }
-        return { fiscais: false, infracoes: false, pareceres: false, gerirPareceres: false, defesas: false };
+        return { fiscais: false, infracoes: false, pareceres: false, gerirPareceres: false, multas: false, defesas: false };
     }
 
     function renderizarMenu(aside, page, permissoes) {
@@ -106,10 +110,14 @@
                     try { sessionStorage.removeItem(CACHE_KEY); } catch {}
                     return;
                 }
-                const permissoes = sessao.permissoes || { fiscais: false, infracoes: false, pareceres: false, gerirPareceres: false, defesas: false };
+                const permissoes = sessao.permissoes || { fiscais: false, infracoes: false, pareceres: false, gerirPareceres: false, multas: false, defesas: false };
                 perfilEmCache = sessao.usuario?.perfil || '';
                 try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ permissoes, perfil: perfilEmCache })); } catch {}
-                if (permissoes.fiscais !== permissoesAtuais.fiscais || permissoes.infracoes !== permissoesAtuais.infracoes || permissoes.pareceres !== permissoesAtuais.pareceres || permissoes.defesas !== permissoesAtuais.defesas) {
+                if (permissoes.fiscais !== permissoesAtuais.fiscais
+                    || permissoes.infracoes !== permissoesAtuais.infracoes
+                    || permissoes.pareceres !== permissoesAtuais.pareceres
+                    || permissoes.multas !== permissoesAtuais.multas
+                    || permissoes.defesas !== permissoesAtuais.defesas) {
                     permissoesAtuais = permissoes;
                 }
                 renderizarMenu(aside, page, permissoesAtuais);
