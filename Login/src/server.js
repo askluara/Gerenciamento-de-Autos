@@ -342,6 +342,14 @@ function formatarStatusParecer(status, observacao = '') {
     return 'Aguardando Parecer';
 }
 
+function limparObservacaoCancelamento(observacao) {
+    const texto = String(observacao || '').trim();
+    const marcador = texto.search(/(?:\r?\n){2}Cancelamento:\s*/i);
+    if (marcador >= 0) return texto.slice(0, marcador).trim();
+    if (/^Cancelamento:\s*/i.test(texto)) return '';
+    return texto;
+}
+
 async function buscarParecerCompleto(id) {
     const { data, error } = await supabase
         .from('parecer')
@@ -443,19 +451,37 @@ app.patch('/api/pareceres/:id', protegerRota, protegerPerfil('ADMINISTRADOR', 'C
         const id = String(req.params.id).trim();
         const { decisao, observacao } = req.body || {};
         if (!decisao || !String(observacao || '').trim()) return res.status(400).json({ mensagem: 'Informe a decisão e a fundamentação.' });
-        const atualizacao = { status: mapearStatusParecer(decisao), observacao: String(observacao).trim() };
+        const decisaoNormalizada = mapearStatusParecer(decisao);
+        if (!['Procedente', 'Improcedente'].includes(decisaoNormalizada)) {
+            return res.status(400).json({ mensagem: 'Decisão inválida. Use Procedente ou Improcedente.' });
+        }
+
+        const atual = await buscarParecerCompleto(id);
+        if (!atual) return res.status(404).json({ mensagem: 'Parecer não encontrado ou não cadastrado no sistema.' });
+
+        const observacaoAtualizada = limparObservacaoCancelamento(observacao);
+        if (!observacaoAtualizada) {
+            return res.status(400).json({ mensagem: 'Informe uma fundamentação válida para o parecer.' });
+        }
+        const atualizacao = { status: decisaoNormalizada, observacao: observacaoAtualizada };
         const { data, error } = await supabase.from('parecer').update(atualizacao).eq('id_parecer', id).select('id_parecer').maybeSingle();
         if (error) throw error;
         if (!data) return res.status(404).json({ mensagem: 'Parecer não encontrado ou não cadastrado no sistema.' });
-        const atual = await buscarParecerCompleto(id);
-        if (atual?.id_auto) {
-            const statusDefesa = String(decisao).trim() === 'Procedente' ? 'Indeferida' : 'Deferida';
-            await supabase.from('defesa')
+
+        if (atual.id_auto) {
+            const statusDefesa = decisaoNormalizada === 'Procedente' ? 'Indeferida' : 'Deferida';
+            const { error: erroDefesa } = await supabase.from('defesa')
                 .update({ status_defesa_enum: statusDefesa })
                 .eq('fk_auto_infracao_id_auto', atual.id_auto)
                 .eq('ativa', true);
+            if (erroDefesa) throw erroDefesa;
+
+            const { error: erroAuto } = await supabase.from('auto_infracao')
+                .update({ status_processo: 'Em Julgamento' })
+                .eq('id_auto', atual.id_auto);
+            if (erroAuto) throw erroAuto;
         }
-        return res.json(atual);
+        return res.json(await buscarParecerCompleto(id));
     } catch (error) {
         console.error('Erro ao editar parecer:', error);
         return res.status(400).json({ mensagem: error.message || 'Não foi possível editar o parecer.' });

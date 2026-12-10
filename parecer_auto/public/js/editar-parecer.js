@@ -6,6 +6,14 @@
     let pareceres = [];
     let perfil = '';
 
+    function limparObservacaoCancelamento(observacao) {
+        const texto = String(observacao || '').trim();
+        const marcador = texto.search(/(?:\r?\n){2}Cancelamento:\s*/i);
+        if (marcador >= 0) return texto.slice(0, marcador).trim();
+        if (/^Cancelamento:\s*/i.test(texto)) return '';
+        return texto;
+    }
+
     function preencher(parecer) {
         if (!parecer) return;
         document.getElementById('edit-auto').value = parecer.numero_auto || parecer.id_auto || '';
@@ -13,13 +21,15 @@
         document.getElementById('edit-contribuinte').value = parecer.contribuinte || 'Não informado';
         document.getElementById('edit-documento').value = parecer.documento || 'Não informado';
         document.getElementById('edit-data').value = parecer.data ? new Date(parecer.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
-        document.getElementById('edit-decisao').value = parecer.decisao === 'Improcedente' ? 'Improcedente' : 'Procedente';
-        document.getElementById('edit-fundamentacao').value = parecer.observacao || '';
+        const decisao = parecer.decisao === 'Improcedente' ? 'Improcedente' : 'Procedente';
+        document.getElementById('edit-decisao').value = decisao;
+        const fundamentacao = limparObservacaoCancelamento(parecer.observacao);
+        document.getElementById('edit-fundamentacao').value = fundamentacao;
         form.dataset.parecerId = parecer.parecer || parecer.id_parecer;
         form.hidden = false;
 
         document.getElementById('view-decisao').value = parecer.decisao || parecer.status_banco || '-';
-        document.getElementById('view-fundamentacao').value = parecer.observacao || 'Não informado';
+        document.getElementById('view-fundamentacao').value = fundamentacao || 'Não informado';
     }
 
     function render(lista) {
@@ -90,12 +100,22 @@
     form?.addEventListener('submit', async event => {
         event.preventDefault();
         if (!['COORDENADOR', 'ADMINISTRADOR'].includes(perfil)) return;
+        const decisao = document.getElementById('edit-decisao').value;
+        const fundamentacao = document.getElementById('edit-fundamentacao').value.trim();
+        if (!['Procedente', 'Improcedente'].includes(decisao)) {
+            if (window.abrirModal) await window.abrirModal('Selecione uma decisão válida.', { titulo: 'Decisão inválida' });
+            return;
+        }
+        if (!fundamentacao) {
+            if (window.abrirModal) await window.abrirModal('Informe a fundamentação do parecer.', { titulo: 'Campo obrigatório' });
+            return;
+        }
         const confirmacao = window.confirmarModal ? await window.confirmarModal('Confirmar alterações deste parecer?', {titulo:'Confirmar edição'}) : confirm('Confirmar alterações deste parecer?');
         if (!confirmacao) return;
         const id = form.dataset.parecerId;
         const resposta = await fetch(`/api/pareceres/${encodeURIComponent(id)}`, {
             method: 'PATCH', credentials: 'include', headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({ decisao: document.getElementById('edit-decisao').value, observacao: document.getElementById('edit-fundamentacao').value.trim() })
+            body: JSON.stringify({ decisao, observacao: fundamentacao })
         });
         const dados = await resposta.json();
         if (!resposta.ok) {
