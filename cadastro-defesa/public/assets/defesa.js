@@ -14,7 +14,6 @@
     let paginaAuto = 1;
     let filtroAuto = {};
     let pesquisandoAutos = false;
-    let modoTeste = false;
     let filtros = {};
     let consultaAtual = 0;
     let administrador = false;
@@ -150,7 +149,7 @@
         if (julgado(auto)) return 'Este auto já tem parecer ou foi julgado.';
         if (encerrado(auto)) return 'Este auto foi encerrado ou arquivado.';
         if (auto.possui_defesa) return 'Este auto já tem defesa. Consulte o registro em Gerenciar Defesas.';
-        if (!modoTeste && !aguardaDefesa(auto)) return 'Para registrar uma defesa, o auto precisa estar Aguardando Defesa.';
+        if (!aguardaDefesa(auto)) return 'Para registrar uma defesa, o auto precisa estar Aguardando Defesa.';
         return '';
     }
 
@@ -292,9 +291,7 @@
         escrever('fila-titulo', 'Carregando autos…');
         $('autos').replaceChildren();
         try {
-            const { dados, mensagem, fila_vazia, modo_teste } = await requisicao(`${api}/autos?${new URLSearchParams({ ...filtroAuto, pagina: novaPagina })}`);
-            modoTeste = modo_teste === true;
-            escrever('modo-teste-defesa', modoTeste ? 'Modo de teste: o cadastro aceita outros estados do auto enquanto estiver sem defesa e sem parecer.' : '');
+            const { dados, mensagem, fila_vazia } = await requisicao(`${api}/autos?${new URLSearchParams({ ...filtroAuto, pagina: novaPagina })}`);
             paginaAuto = novaPagina;
             const tituloFila = Object.keys(filtroAuto).length ? 'Resultado da pesquisa' : 'Fila de autos disponíveis';
             escrever('fila-titulo', fila_vazia && dados.length ? mensagem : tituloFila);

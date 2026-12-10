@@ -26,7 +26,6 @@ module.exports = function criarRotasDefesa(supabase, protegerPerfil) {
                 sucesso: true,
                 dados: outrosAutos,
                 fila_vazia: true,
-                modo_teste: defesas.modoTeste,
                 mensagem: outrosAutos.length
                     ? 'Nenhum auto está apto a receber defesa. Confira abaixo a situação dos autos cadastrados.'
                     : 'Nenhum auto de infração cadastrado.'
@@ -35,7 +34,6 @@ module.exports = function criarRotasDefesa(supabase, protegerPerfil) {
         res.json({
             sucesso: true,
             dados,
-            modo_teste: defesas.modoTeste,
             mensagem: dados.length ? undefined : 'Nenhum auto encontrado nesta página.'
         });
     });

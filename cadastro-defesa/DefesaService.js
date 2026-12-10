@@ -40,7 +40,6 @@ function documentoValido(documento) {
 class DefesaService {
     constructor(supabase) {
         this.supabase = supabase;
-        this.modoTeste = process.env.DEFESA_MODO_TESTE === 'true';
     }
 
     async executar(funcao, parametros) {
@@ -59,20 +58,19 @@ class DefesaService {
     async filaAutos(pagina) {
         const inicio = (pagina - 1) * 50;
         const consulta = this.supabase.from('auto_infracao')
-            .select(`id_auto, numero_auto, data_auto, status_processo, prazo_defesa_ate,
+            .select(`id_auto, numero_auto, data_auto, status_processo, prazo_defesa_ate, prazo_defesa,
                 contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
-                infracao (tipo, descricao), defesas:defesa(), pareceres:parecer()`)
+                infracao:infracao!fk_auto_infracao_id_auto (tipo, descricao), defesas:defesa(), pareceres:parecer()`)
             .is('defesas', null)
             .is('pareceres', null)
+            .eq('status_processo', 'Em Aberto')
             .order('data_auto', { ascending: false, nullsFirst: false })
             .order('id_auto');
-        if (this.modoTeste) consulta.not('status_processo', 'in', '("Encerrado com Multa","Arquivado")');
-        else consulta.eq('status_processo', 'Em Aberto');
         const { data, error } = await consulta.range(inicio, inicio + 49);
         if (error) throw error;
         return data.map(auto => {
             const emissao = auto.data_auto?.slice(0, 10);
-            let prazo = auto.prazo_defesa_ate;
+            let prazo = auto.prazo_defesa_ate ?? auto.prazo_defesa?.slice(0, 10);
             if (!prazo && dataValida(emissao)) {
                 const limite = new Date(emissao);
                 limite.setUTCDate(limite.getUTCDate() + 10);
@@ -114,7 +112,7 @@ class DefesaService {
         if (!apenasAutos || !registros.length) return registros;
 
         const { data, error } = await this.supabase.from('auto_infracao')
-            .select('id_auto, infracao (tipo, descricao)')
+            .select('id_auto, infracao:infracao!fk_auto_infracao_id_auto (tipo, descricao)')
             .in('id_auto', registros.map(auto => auto.id_auto));
         if (error) throw error;
         const infracoes = new Map(data.map(auto => [auto.id_auto, auto.infracao]));
@@ -135,7 +133,6 @@ class DefesaService {
                     throw erroValidacao(OBRIGATORIOS);
                 }
                 dados.id_auto = String(idAuto).trim();
-                if (this.modoTeste) dados.ignorar_status_para_teste = true;
             }
 
             if (acao === 'cadastrar' || Object.hasOwn(corpo, 'data_envio')) {

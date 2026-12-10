@@ -1,1 +1,98 @@
 :root{font-family:Inter,Arial,sans-serif;color:#1f2937;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}.container{max-width:1180px;margin:38px auto;padding:0 22px}.topo{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.eyebrow{font-size:11px;letter-spacing:1.5px;font-weight:700;color:#64748b;margin:0 0 8px}.topo h1{font-size:30px;margin:0;color:#172554}.subtitulo{color:#64748b;margin:8px 0 0}.voltar{color:#1d4ed8;text-decoration:none;font-weight:600}.painel{background:white;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 8px 24px #0f172a0a;overflow:hidden}.abas{display:flex;gap:4px;padding:14px 22px 0;border-bottom:1px solid #e5e7eb}.aba{background:none;border:0;padding:13px 18px;color:#64748b;font-weight:600;cursor:pointer;border-bottom:3px solid transparent}.aba.ativa{color:#1d4ed8;border-color:#2563eb}.conteudo-aba{padding:25px}.conteudo-aba h2{margin:0 0 22px;font-size:20px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.grid label,.filtros label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:600;color:#475569}.grid input,.grid select,.grid textarea,.filtros input,.filtros select{width:100%;border:1px solid #cbd5e1;border-radius:7px;padding:11px 12px;font:inherit;font-weight:400;color:#1e293b;background:#fff}.grid input:focus,.grid select:focus,.grid textarea:focus,.filtros input:focus,.filtros select:focus{outline:2px solid #bfdbfe;border-color:#3b82f6}.coluna-dupla{grid-column:span 2}.acoes{display:flex;gap:10px;margin-top:24px}.primario,.secundario,.acao{border:0;border-radius:7px;padding:11px 17px;font-weight:600;cursor:pointer}.primario{background:#1d4ed8;color:white}.primario:hover{background:#1e40af}.secundario{background:#e2e8f0;color:#334155}.mensagem{display:none;margin:18px 25px 0;padding:12px 14px;border-radius:7px;font-size:14px}.mensagem.visivel{display:block}.mensagem.sucesso{background:#ecfdf5;color:#166534}.mensagem.erro{background:#fef2f2;color:#991b1b}.escondido{display:none}.filtros{display:grid;grid-template-columns:2fr 1.5fr auto auto;gap:12px;align-items:end;margin-bottom:22px}.tabela-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:13px 11px;border-bottom:1px solid #e2e8f0;white-space:nowrap}th{background:#f8fafc;color:#475569;font-size:12px}.acao{padding:7px 10px;margin-right:5px;background:#dbeafe;color:#1e40af}.acao.excluir{background:#fee2e2;color:#991b1b}.nota{font-size:12px;line-height:1.5;color:#64748b;margin:15px 3px}.vazio{text-align:center;color:#64748b;padding:24px}@media(max-width:700px){.container{margin:20px auto}.topo{align-items:flex-start;gap:12px;flex-direction:column}.grid,.filtros{grid-template-columns:1fr}.coluna-dupla{grid-column:auto}.conteudo-aba{padding:18px}.abas{padding-left:10px}.aba{padding:12px 9px;font-size:13px}}
+
+/* ==========================================
+   MÚLTIPLAS INFRAÇÕES NO AUTO
+========================================== */
+
+.secao-infracoes {
+    margin-top: 30px;
+    padding: 22px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.secao-infracoes h3 {
+    margin: 0 0 8px;
+    color: #172554;
+    font-size: 19px;
+}
+
+.ajuda-infracoes {
+    margin: 0 0 20px;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#area-selecao-infracao {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#area-selecao-infracao > label,
+#detalhes-infracao label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+}
+
+#seletor-infracao,
+#ufm-aplicada {
+    width: 100%;
+    max-width: 600px;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #fff;
+    color: #1e293b;
+    font: inherit;
+}
+
+.detalhes-infracao {
+    margin-top: 12px;
+    padding: 18px;
+    border: 1px solid #dbeafe;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.detalhes-infracao p {
+    margin: 0 0 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#ufm-aplicada {
+    display: block;
+    margin: 8px 0;
+}
+
+#limite-ufm {
+    display: block;
+    margin-bottom: 15px;
+    color: #64748b;
+    font-size: 12px;
+}
+
+#lista-infracoes-container {
+    margin-top: 25px;
+}
+
+#lista-infracoes-container h4 {
+    margin: 0 0 12px;
+    color: #334155;
+}
+
+#lista-infracoes td {
+    white-space: normal;
+    vertical-align: middle;
+}
+
+@media (max-width: 700px) {
+    .secao-infracoes {
+        padding: 15px;
+    }
+}
