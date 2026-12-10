@@ -469,7 +469,14 @@ app.patch('/api/pareceres/:id/cancelar', protegerRota, protegerPerfil('ADMINISTR
         if (!justificativa) return res.status(400).json({ mensagem: 'A justificativa do cancelamento é obrigatória.' });
         const atual = await buscarParecerCompleto(id);
         if (!atual) return res.status(404).json({ mensagem: 'Parecer não encontrado ou não cadastrado no sistema.' });
-        const { data: multa } = await supabase.from('multa').select('id_multa').eq('fk_auto_infracao_id_auto', atual.id_auto).in('status', ['Emitida', 'Pendente']).limit(1).maybeSingle();
+        const { data: multa, error: erroMulta } = await supabase
+            .from('multa')
+            .select('id_multa')
+            .eq('fk_auto_infracao_id_auto', atual.id_auto)
+            .in('status', ['Emitida', 'Pendente', 'Paga'])
+            .limit(1)
+            .maybeSingle();
+        if (erroMulta) throw erroMulta;
         if (multa) return res.status(409).json({ mensagem: 'Não é possível cancelar um parecer que já possui multa emitida.' });
         const observacaoCancelamento = `${atual.observacao || ''}${atual.observacao ? '\n\n' : ''}Cancelamento: ${justificativa}`.trim();
         const { data, error } = await supabase.from('parecer').update({ status: 'Aguardando Parecer', observacao: observacaoCancelamento }).eq('id_parecer', id).select('id_parecer').maybeSingle();

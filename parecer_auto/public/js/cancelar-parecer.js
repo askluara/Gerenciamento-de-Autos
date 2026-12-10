@@ -15,7 +15,7 @@
             const multas = await resposta.json();
             return (multas || []).some(multa =>
                 String(multa.fk_auto_infracao_id_auto) === String(parecer.id_auto)
-                && ['Emitida', 'Pendente'].includes(String(multa.status || ''))
+                && ['Emitida', 'Pendente', 'Paga'].includes(String(multa.status || ''))
             );
         } catch (error) {
             console.error('Não foi possível verificar multas do parecer:', error);
