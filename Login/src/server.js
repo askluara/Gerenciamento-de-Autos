@@ -1407,6 +1407,7 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
             let parecerElegivel = false;
             let parecerDecisao = null;
             let parecerMotivo = '';
+            let parecerObservacao = '';
 
             if (idsComParecer.has(auto.id_auto)) {
                 parecerMotivo = 'Este auto já possui parecer cadastrado.';
@@ -1415,16 +1416,19 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
                     parecerElegivel = true;
                     parecerDecisao = 'Improcedente';
                     parecerMotivo = 'Defesa deferida: o parecer deve ser improcedente.';
+                    parecerObservacao = 'Defesa deferida - Aguardando parecer';
                 } else if (statusDefesa === 'indeferida') {
                     parecerElegivel = true;
                     parecerDecisao = 'Procedente';
                     parecerMotivo = 'Defesa indeferida: o parecer deve ser procedente.';
+                    parecerObservacao = 'Defesa indeferida - Aguardando parecer';
                 } else {
                     parecerMotivo = 'A defesa ainda aguarda julgamento.';
                 }
             } else if (prazoExpirado) {
                 parecerElegivel = true;
                 parecerMotivo = 'Não existe defesa registrada e o prazo de defesa expirou.';
+                parecerObservacao = 'Defesa não apresentada - Aguardando parecer';
             } else {
                 parecerMotivo = prazo
                     ? `O prazo de defesa ainda está vigente até ${prazo.split('-').reverse().join('/')}.`
@@ -1449,6 +1453,7 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
                 parecer_elegivel: parecerElegivel,
                 parecer_decisao: parecerDecisao,
                 parecer_motivo: parecerMotivo,
+                parecer_observacao: parecerObservacao,
                 prazo_defesa_ate: prazo
             };
         });
@@ -2115,10 +2120,10 @@ async function obterContextoParecer(idAuto) {
     if (defesaAtiva) {
         const statusDefesa = normalizarStatusTexto(defesaAtiva.status_defesa_enum);
         if (statusDefesa === 'deferida') {
-            return { auto, defesa: defesaAtiva, elegivel: true, decisaoObrigatoria: 'Improcedente', motivo: 'Defesa deferida: o parecer deve ser improcedente.' };
+            return { auto, defesa: defesaAtiva, elegivel: true, decisaoObrigatoria: 'Improcedente', motivo: 'Defesa deferida: o parecer deve ser improcedente.', observacao: 'Defesa deferida - Aguardando parecer' };
         }
         if (statusDefesa === 'indeferida') {
-            return { auto, defesa: defesaAtiva, elegivel: true, decisaoObrigatoria: 'Procedente', motivo: 'Defesa indeferida: o parecer deve ser procedente.' };
+            return { auto, defesa: defesaAtiva, elegivel: true, decisaoObrigatoria: 'Procedente', motivo: 'Defesa indeferida: o parecer deve ser procedente.', observacao: 'Defesa indeferida - Aguardando parecer' };
         }
         return {
             auto,
@@ -2146,7 +2151,8 @@ async function obterContextoParecer(idAuto) {
         auto,
         defesa: null,
         elegivel: true,
-        motivo: 'Não existe defesa registrada e o prazo de defesa expirou.'
+        motivo: 'Não existe defesa registrada e o prazo de defesa expirou.',
+        observacao: 'Defesa não apresentada - Aguardando parecer'
     };
 }
 

@@ -46,6 +46,11 @@
         resumo.hidden = false;
         form.dataset.autoId = auto.id_auto;
         configurarDecisao(auto);
+
+        const fundamentacao = document.getElementById('fundamentacao');
+        if (fundamentacao) {
+            fundamentacao.value = auto.parecer_observacao || '';
+        }
         document.getElementById('decisao').focus();
         return true;
     }
@@ -60,13 +65,13 @@
         );
         document.getElementById('cadastro-autos-contador').textContent = `${listaElegivel.length} ${listaElegivel.length === 1 ? 'auto encontrado' : 'autos encontrados'}.`;
         if (!listaElegivel.length) {
-            tbody.innerHTML = '<tr><td class="parecer-empty" colspan="5">Nenhum auto disponível para cadastro de parecer.</td></tr>';
+            tbody.innerHTML = '<tr><td class="parecer-empty" colspan="6">Nenhum auto disponível para cadastro de parecer.</td></tr>';
             return;
         }
 
         tbody.innerHTML = listaElegivel.map(auto => {
             const data = auto.data_auto ? new Date(auto.data_auto + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
-            return `<tr data-auto-id="${auto.id_auto}" tabindex="0"><td class="parecer-table-code">${auto.numero_auto || auto.id_auto || '-'}</td><td>${auto.nome_contribuinte || '-'}</td><td>${auto.tipo_infracao || auto.descricao_infracao || '-'}</td><td>${auto.status_processo || '-'}</td><td>${data}</td></tr>`;
+            return `<tr data-auto-id="${auto.id_auto}" tabindex="0"><td class="parecer-table-code">${auto.numero_auto || auto.id_auto || '-'}</td><td>${auto.nome_contribuinte || '-'}</td><td>${auto.tipo_infracao || auto.descricao_infracao || '-'}</td><td>${auto.status_processo || '-'}</td><td>${auto.parecer_observacao || '-'}</td><td>${data}</td></tr>`;
         }).join('');
     }
 
@@ -77,7 +82,7 @@
             autosCadastro = await resposta.json();
             await renderizarListaCadastro(autosCadastro.slice(0, 100));
         } catch (error) {
-            document.getElementById('lista-autos-cadastro').innerHTML = `<tr><td class="parecer-empty" colspan="5">${error.message}</td></tr>`;
+            document.getElementById('lista-autos-cadastro').innerHTML = `<tr><td class="parecer-empty" colspan="6">${error.message}</td></tr>`;
         }
     }
 
@@ -109,7 +114,7 @@
             }
 
             const pareceres = await fetch('/api/pareceres', { credentials: 'include' }).then(r => r.ok ? r.json() : []);
-            if (pareceres.some(item => item.id_auto === auto.id_auto)) {
+            if (pareceres.some(item => String(item.id_auto) === String(auto.id_auto))) {
                 if (window.abrirModal) await window.abrirModal('Este auto já possui um parecer cadastrado.', { titulo: 'Parecer já cadastrado' });
                 resumo.hidden = true;
                 return;
