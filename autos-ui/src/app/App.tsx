@@ -937,46 +937,6 @@ const podeGerenciarAuto = (auto: Auto) =>
 
             <div className="space-y-5">
               <section className="border border-border bg-card">
-  <h3 className="border-b border-border p-4 font-bold">
-    04 — Infrações do auto
-  </h3>
-
-  <div className="space-y-4 p-4">
-    {selectedAuto.infracoes.length === 0 ? (
-      <p className="text-sm text-muted-foreground">
-        Nenhuma infração registrada.
-      </p>
-    ) : (
-      selectedAuto.infracoes.map((item) => (
-        <div
-          key={item.id_infracao}
-          className="space-y-2 border border-border p-4"
-        >
-          <p className="font-bold">
-            {item.codigo_catalogo || "Infração"}
-            {item.categoria_nome ? ` — ${item.categoria_nome}` : ""}
-          </p>
-
-          <DetailField label="Descrição" value={item.descricao} />
-          <DetailField
-            label="Conduta"
-            value={item.dispositivo_conduta || "Não informada"}
-          />
-          <DetailField
-            label="Fundamentação legal"
-            value={item.fundamentacao_legal || "Não informada"}
-          />
-          <DetailField
-            label="Valor aplicado"
-            value={`${item.valor_base} UFMs`}
-          />
-        </div>
-      ))
-    )}
-  </div>
-</section>
-
-              <section className="border border-border bg-card">
                 <h3 className="border-b border-border p-4 font-bold">
                   01 — Identificação do contribuinte
                 </h3>
@@ -1018,19 +978,45 @@ const podeGerenciarAuto = (auto: Auto) =>
                 </div>
               </section>
 
-              <section className="border border-border bg-card">
-                <h3 className="border-b border-border p-4 font-bold">
-                  04 — Enquadramento da infração
-                </h3>
-                <div className="grid gap-4 p-4 sm:grid-cols-2">
-                  <DetailField label="Tipo de infração" value={selectedAuto.infracao} />
-                  <DetailField label="Base legal" value={selectedAuto.baseLegal} />
-                  <DetailField
-                    label="Valor base"
-                    value={selectedAuto.valor_base != null ? `${selectedAuto.valor_base} UFMs` : "Não informado"}
-                  />
-                </div>
-              </section>
+<section className="border border-border bg-card">
+  <h3 className="border-b border-border p-4 font-bold">
+    04 — Infrações do auto
+  </h3>
+
+  <div className="space-y-4 p-4">
+    {selectedAuto.infracoes.length === 0 ? (
+      <p className="text-sm text-muted-foreground">
+        Nenhuma infração registrada.
+      </p>
+    ) : (
+      selectedAuto.infracoes.map((item) => (
+        <div
+          key={item.id_infracao}
+          className="space-y-2 border border-border p-4"
+        >
+          <p className="font-bold">
+            {item.codigo_catalogo || "Infração"}
+            {item.categoria_nome ? ` — ${item.categoria_nome}` : ""}
+          </p>
+
+          <DetailField label="Descrição" value={item.descricao} />
+          <DetailField
+            label="Conduta"
+            value={item.dispositivo_conduta || "Não informada"}
+          />
+          <DetailField
+            label="Fundamentação legal"
+            value={item.fundamentacao_legal || "Não informada"}
+          />
+          <DetailField
+            label="Valor aplicado"
+            value={`${item.valor_base} UFMs`}
+          />
+        </div>
+      ))
+    )}
+  </div>
+</section>
 
               <section className="border border-border bg-card">
                 <h3 className="border-b border-border p-4 font-bold">
