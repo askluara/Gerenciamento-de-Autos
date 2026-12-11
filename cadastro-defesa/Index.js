@@ -60,7 +60,7 @@ module.exports = function criarRotasDefesa(supabase, protegerPerfil) {
         const dados = await defesas.gravar('cadastrar', null, req.body, req.session.usuario);
         res.status(201).json({ sucesso: true, dados, mensagem: 'Defesa registrada com sucesso!' });
     });
-    router.patch('/:id', json, async (req, res) => {
+    router.patch('/:id', protegerPerfil('ANALISTA', 'ADMINISTRADOR'), json, async (req, res) => {
         const dados = await defesas.gravar('editar', req.params.id, req.body, req.session.usuario);
         res.json({ sucesso: true, dados, mensagem: 'Defesa atualizada com sucesso!' });
     });

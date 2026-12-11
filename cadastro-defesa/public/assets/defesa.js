@@ -7,6 +7,7 @@
     const formulario = $('dados-defesa');
     const protocolo = formulario.elements.data_envio;
     const anexo = formulario.elements.documento;
+    const linkDocumento = formulario.elements.url_defesa;
     const editarModal = $('editar-modal');
     if (!cadastro) editarModal.append(formulario);
     let selecionado;
@@ -174,7 +175,10 @@
         formulario.reset();
         protocolo.value = defesa?.data_envio?.slice(0, 10) || '';
         formulario.elements.observacoes.value = defesa?.observacoes ?? '';
-        anexo.required = !defesa?.documento_nome && !defesa?.url_defesa?.trim();
+        $('link-defesa').hidden = !defesa;
+        linkDocumento.disabled = !defesa;
+        linkDocumento.value = defesa?.url_defesa ?? '';
+        anexo.required = !defesa;
         $('anexo-label').textContent = anexo.required ? 'Documento digitalizado da defesa *' : 'Substituir documento';
         $('anexo-atual').before($('upload-defesa'));
         $('anexo-atual').innerHTML = defesa ? documento(defesa, true) : '';
@@ -326,10 +330,13 @@
         if (!selecionado) return;
         const { defesa, auto } = selecionado;
         const arquivo = anexo.files[0];
-        const invalido = !protocolo.value ? protocolo : anexo.required && !arquivo ? anexo : null;
+        const url = linkDocumento.value.trim();
+        const mudouLink = Boolean(defesa && url && url !== (defesa.url_defesa || '').trim());
+        const precisaAnexo = !defesa || (!defesa.documento_nome && !defesa.url_defesa && !url);
+        const invalido = !protocolo.value ? protocolo : precisaAnexo && !arquivo ? anexo : null;
         if (invalido) {
             if (!protocolo.value) protocolo.setAttribute('aria-invalid', 'true');
-            if (anexo.required && !arquivo) anexo.setAttribute('aria-invalid', 'true');
+            if (precisaAnexo && !arquivo) anexo.setAttribute('aria-invalid', 'true');
             escrever('form-erro', 'Preencha os campos obrigatórios para continuar.', true);
             invalido.focus();
             return;
@@ -341,6 +348,12 @@
             return;
         }
 
+        if (mudouLink && (arquivo || !/^https?:\/\//i.test(url) || !URL.canParse(url))) {
+            escrever('form-erro', 'Informe um link HTTP ou HTTPS, ou envie um arquivo.', true);
+            linkDocumento.focus();
+            return;
+        }
+
         const botao = formulario.querySelector('[type="submit"]');
         botao.disabled = true;
         $('cancelar-edicao').disabled = true;
@@ -349,6 +362,7 @@
         try {
             const corpo = { data_envio: protocolo.value, observacoes: formulario.elements.observacoes.value };
             if (arquivo) corpo.documento = await lerArquivo(arquivo);
+            if (mudouLink) corpo.url_defesa = url;
             if (!defesa) corpo.id_auto = auto.id_auto;
             const url = defesa ? `${api}/${encodeURIComponent(defesa.id_defesa)}` : api;
             const metodo = defesa ? 'PATCH' : 'POST';
@@ -397,8 +411,8 @@
         botao.disabled = true;
         try {
             const texto = ativar
-                ? 'Deseja ativar esta defesa? O auto retornará para “Defesa Apresentada”.'
-                : 'Deseja inativar esta defesa? O auto retornará para “Aguardando Defesa” quando ela for a última defesa ativa. Você poderá reativá-la nesta tela.';
+                ? 'Deseja reativar esta defesa?'
+                : 'Deseja inativar esta defesa? Você poderá reativá-la nesta tela.';
             if (!await confirmarModal(texto, { titulo: rotulo, tipo: ativar ? 'info' : 'danger' })) return;
             const resposta = await requisicao(`${api}/${encodeURIComponent(defesa.id_defesa)}/situacao`, enviar('PATCH', { ativa: ativar }));
             if (selecionado?.defesa?.id_defesa === defesa.id_defesa) fecharFormulario();
@@ -483,12 +497,17 @@
     $('parecer-defesa-cancelar').addEventListener('click', () => $('parecer-defesa-modal').close());
     $('consultar-fechar').addEventListener('click', () => $('consultar-modal').close());
 
+    function permiteAlteracoes(auto) {
+        return emAnalise(auto) || aguardaDefesa(auto) || status(auto?.status_processo) === 'nao apresentou';
+    }
+
     function bloqueioEdicao(defesa) {
+        if (administrador) return '';
         if (julgado(defesa.auto)) return 'A defesa está bloqueada porque o auto já tem parecer ou foi julgado.';
         if (encerrado(defesa.auto)) return 'A defesa está bloqueada porque o auto foi encerrado ou arquivado.';
         if (defesa.ativa === false) return 'Ative a defesa antes de editar.';
-        if (!emAnalise(defesa.auto)) {
-            return 'A edição fica disponível enquanto a defesa estiver apresentada.';
+        if (!permiteAlteracoes(defesa.auto)) {
+            return 'A situação do auto vinculado não permite editar a defesa.';
         }
         return '';
     }
@@ -558,10 +577,10 @@
             const inativa = defesa.ativa === false;
             const bloqueada = julgado(auto) || encerrado(auto);
             const motivo = bloqueioEdicao(defesa);
-            const podeMudar = administrador && !bloqueada && (emAnalise(auto) || (inativa && aguardaDefesa(auto)));
+            const podeMudar = administrador;
             const podeParecer = ['ANALISTA', 'ADMINISTRADOR'].includes(perfil)
                 && !bloqueada && !inativa && emAnalise(auto);
-            const somenteConsulta = !['ANALISTA', 'ADMINISTRADOR'].includes(perfil);
+            const somenteConsulta = Boolean(motivo) || !['ANALISTA', 'ADMINISTRADOR'].includes(perfil);
             const rotulo = situacaoDefesa(defesa);
             return `<tr>
                 <td>${acao(escapar(defesa.id_defesa), indice, somenteConsulta ? 'consultar' : 'editar', 'defesa-link')}<small>${escapar(auto?.numero_auto || defesa.id_auto)}</small></td>
@@ -571,8 +590,8 @@
                     <small>Auto: ${escapar(situacaoAuto(auto))}</small>
                 </div></td>
                 <td><div class="defesa-acoes">
-                    ${somenteConsulta ? acao('Consultar', indice, 'consultar', 'discreto') : (!motivo ? acao('Editar', indice, 'editar', 'discreto') : '')}
-                    ${podeMudar ? acao(inativa ? 'Ativar' : 'Inativar', indice, 'situacao', inativa ? 'discreto' : 'inativar') : ''}
+                    ${somenteConsulta ? acao('Consultar', indice, 'consultar', 'discreto') : acao('Editar', indice, 'editar', 'discreto')}
+                    ${podeMudar ? acao(inativa ? 'Reativar' : 'Inativar', indice, 'situacao', inativa ? 'discreto' : 'inativar') : ''}
                     ${podeParecer ? acao(defesa.status_defesa_enum === 'Deferida' || defesa.status_defesa_enum === 'Indeferida' ? 'Alterar parecer' : 'Parecer', indice, 'parecer', 'principal') : ''}
                     </div>
                 ${motivo ? `<small>${escapar(motivo)}</small>` : ''}</td></tr>`;

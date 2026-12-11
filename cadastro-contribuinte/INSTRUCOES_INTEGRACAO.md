@@ -2,28 +2,14 @@
 
 ## 1. Instalação
 
-1. Copie a pasta `cadastro-contribuinte/` para a raiz do repositório `Gerenciamento-de-Autos`
-   (substitua os arquivos da versão anterior).
-2. **Antes de subir o código**, execute `cadastro-contribuinte/sql/001_gerenciar_contribuinte.sql`
-   no SQL Editor do Supabase. A migration é idempotente.
-   - Se houver CPF/CNPJ duplicados (comparados sem pontuação), ela **aborta** e lista os documentos
-     duplicados. Unifique/remova os registros e execute novamente.
-   - A parte final (índices `pg_trgm`) é opcional e roda em transação separada.
-3. Em `Login/src/server.js`:
-   - Registre a API logo após `/api/defesas` (sem mudança em relação à versão anterior):
-     ```js
-     app.use('/api/contribuintes', require('../../cadastro-contribuinte/Index')(supabase, protegerPerfil));
-     ```
-   - Adicione `contribuintes: ['FISCAL', 'ADMINISTRADOR'].includes(perfil)` em `obterPermissoes(usuario)`.
-   - Adicione as rotas estáticas `/cadastro-contribuinte/...` apontando para `cadastro-contribuinte/public`.
-     Isso já serve os **novos** `public/css/contribuinte.css` e `public/js/contribuinte_utils.js`.
-     Se o projeto protege páginas HTML por perfil, aplique a mesma proteção às páginas deste módulo.
-4. Em `Login/public/js/sidebar.js`:
-   - Adicione o item `Contribuintes` no array `grupos` e inclua `permissoes.contribuintes` na verificação
-     de cache da sessão.
+A API e as telas já estão integradas ao servidor do SIGAI. Na sidebar, abra **Administração → Contribuintes**.
 
-**Nenhuma permissão nova é necessária.** A matriz continua: cadastrar e pesquisar → `FISCAL` e
-`ADMINISTRADOR`; editar, inativar/reativar e excluir → somente `ADMINISTRADOR`.
+Antes de usar o módulo em uma base que ainda não recebeu a migração, execute
+`cadastro-contribuinte/sql/001_gerenciar_contribuinte.sql` no SQL Editor do Supabase.
+Se houver CPF ou CNPJ duplicado, a migração interrompe a execução e lista os documentos para correção.
+Os índices `pg_trgm` da parte final são opcionais.
+
+Fiscais e administradores podem cadastrar e pesquisar. Administradores também podem editar, inativar, reativar e excluir.
 
 ## 2. O que mudou na API
 

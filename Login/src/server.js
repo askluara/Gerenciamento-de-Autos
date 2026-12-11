@@ -80,6 +80,7 @@ function protegerPerfil(...perfisPermitidos) {
 }
 
 app.use('/api/defesas', require('../../cadastro-defesa/Index')(supabase, protegerPerfil));
+app.use('/api/contribuintes', require('../../cadastro-contribuinte/Index')(supabase, protegerPerfil));
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -88,6 +89,7 @@ function obterPermissoes(usuario) {
     const podeGerirPareceres = ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil);
     return {
         fiscais: ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil),
+        contribuintes: ['FISCAL', 'ADMINISTRADOR'].includes(perfil),
         infracoes: ['FISCAL', 'ADMINISTRADOR'].includes(perfil),
         pareceres: ['FISCAL', 'COORDENADOR', 'ADMINISTRADOR'].includes(perfil),
         gerirPareceres: podeGerirPareceres,
@@ -184,6 +186,22 @@ app.get('/gerenciar-multa/multas.html', protegerRota, protegerPerfil('FISCAL', '
 app.use('/gerenciar-multa/css', express.static(path.join(publicMultas, 'css')));
 app.use('/gerenciar-multa/js', express.static(path.join(publicMultas, 'js')));
 
+const publicContribuintes = path.join(__dirname, '../../cadastro-contribuinte/public');
+const protegerContribuintes = protegerPerfil('FISCAL', 'ADMINISTRADOR');
+
+app.get('/cadastro-contribuinte', protegerRota, protegerContribuintes, (req, res) => {
+    res.redirect('/cadastro-contribuinte/pesquisar_contribuinte.html');
+});
+app.get(['/cadastro-contribuinte/cadastrar_contribuinte.html', '/cadastro-contribuinte/pesquisar_contribuinte.html'],
+    protegerRota, protegerContribuintes, (req, res) => {
+        res.sendFile(path.join(publicContribuintes, 'html', path.basename(req.path)));
+    });
+app.get('/cadastro-contribuinte/editar_excluir_contribuinte.html', protegerRota, protegerPerfil('ADMINISTRADOR'), (req, res) => {
+    res.sendFile(path.join(publicContribuintes, 'html', 'editar_excluir_contribuinte.html'));
+});
+app.use('/cadastro-contribuinte/css', express.static(path.join(publicContribuintes, 'css')));
+app.use('/cadastro-contribuinte/js', express.static(path.join(publicContribuintes, 'js')));
+
 // 6. Módulo de Defesas
 const publicDefesas = path.join(__dirname, '../../cadastro-defesa/public');
 app.get(['/cadastro-defesa/registrar', '/cadastro-defesa/gerenciar'],
@@ -196,18 +214,9 @@ app.use('/cadastro-defesa/assets', express.static(path.join(publicDefesas, 'asse
 // ==========================================
 // ROTAS DE PÁGINAS GERAIS
 // ==========================================
-// M?dulo de Autos de Infra??o (Interface React / Vite)
-const publicAutos = path.join(__dirname, '../../cadastro-auto/public');
-
-app.get('/cadastro-auto', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), (req, res) => {
-    return res.sendFile(path.join(autosUiBuild, 'index.html'));
+app.get(['/cadastro-auto', '/cadastro-auto/gerenciar-autos.html'], protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), (req, res) => {
+    return res.redirect('/autos-ui/');
 });
-app.get('/cadastro-auto/gerenciar-autos.html', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), (req, res) => {
-    return res.sendFile(path.join(autosUiBuild, 'index.html'));
-});
-
-app.use('/cadastro-auto/css', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), express.static(path.join(publicAutos, 'css')));
-app.use('/cadastro-auto/js', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), express.static(path.join(publicAutos, 'js')));
 
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, '../public', 'html', 'index.html'));
@@ -550,11 +559,28 @@ app.get('/api/dashboard/estatisticas', protegerRota, async(req, res) => {
     }
 });
 
+function statusAutoRecente(auto) {
+    const status = auto.status_processo || 'Pendente';
+    if (status !== 'Em Aberto') return status;
+
+    const pareceres = auto.pareceres || [];
+    if (pareceres.some(parecer => parecer.status && parecer.status !== 'Aguardando Parecer')) {
+        return 'Em Julgamento';
+    }
+    if (pareceres.length) return 'Aguardando Parecer';
+
+    const defesas = auto.defesas || [];
+    if (defesas.some(defesa => defesa.ativa !== false)) return 'Defesa Apresentada';
+    return status;
+}
+
 app.get('/api/dashboard/recentes', protegerRota, async(req, res) => {
     try {
         const { data: autos, error } = await supabase
             .from('auto_infracao')
-            .select(`id_auto, numero_auto, data_auto, status_processo, contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj), infracao (tipo, descricao)`)
+            .select(`id_auto, numero_auto, data_auto, status_processo,
+                contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
+                infracao (tipo, descricao), defesas:defesa (ativa), pareceres:parecer (status)`)
             .order('data_auto', { ascending: false }).limit(5);
 
         if (error) throw error;
@@ -568,7 +594,7 @@ app.get('/api/dashboard/recentes', protegerRota, async(req, res) => {
                 cpf_cnpj: (contrib && (contrib.cpf || contrib.cnpj)) || 'N/A',
                 data: item.data_auto,
                 tipo_infracao: (inf && (inf.tipo || inf.descricao)) || 'Geral',
-                status: item.status_processo || 'Pendente'
+                status: statusAutoRecente(item)
             };
         });
         return res.json(autosFormatados);
@@ -1548,63 +1574,41 @@ function gerarIdAuto() {
     return require('crypto').randomBytes(8).toString('hex').slice(0, 11).toUpperCase();
 }
 
-function somenteDigitos(valor) { return String(valor || '').replace(/\D/g, ''); }
-
-// Recebe um único documento (CPF ou CNPJ), identifica o tipo, localiza o contribuinte
-// e, se ele ainda não existir, cadastra. Retorna { id, criado }.
-async function localizarOuCriarContribuinte(payload) {
-    const informado = payload.documento || payload.cpf || payload.cnpj;
-    if (!informado) throw new Error('Informe o CPF ou o CNPJ do contribuinte.');
-    const doc = identificarDocumento(informado);
-    if (doc.erro) throw new Error(doc.erro);
-
-    const fisica = doc.tipo === 'CPF';
-    const { data: encontrados, error: buscaErro } = await supabase.from('contribuinte')
-        .select('id_contribuinte,tipo,contribuinte_tipo,cpf,cnpj,nome,razao_social')
-        .or(`${doc.coluna}.eq.${doc.digitos},${doc.coluna}.eq.${doc.formatado}`)
-        .limit(1);
-    if (buscaErro) throw buscaErro;
-    const existente = encontrados?.[0];
-    if (existente) {
-        const tipoEsperado = fisica ? 'Fisico' : 'Juridico';
-        if (existente.tipo && existente.tipo !== tipoEsperado) throw new Error('O documento encontrado está classificado com um tipo incompatível no cadastro de contribuintes.');
-        return { id: existente.id_contribuinte, criado: false };
-    }
-
-    const nome = String(payload.nome_contribuinte || payload.razao_social || '').trim();
-    if (!nome) throw new Error(fisica ? 'Informe o nome da pessoa física.' : 'Informe a razão social da pessoa jurídica.');
-
-    const novo = {
-        id_contribuinte: require('crypto').randomUUID(),
-        nome,
-        tipo: fisica ? 'Fisico' : 'Juridico',
-        contribuinte_tipo: fisica ? 1 : 2,
-        cpf: fisica ? doc.digitos : null,
-        cnpj: fisica ? null : doc.digitos,
-        razao_social: fisica ? null : nome,
-        rua: payload.rua || null,
-        numero: payload.numero || null,
-        bairro: payload.bairro || null
-    };
-
-    const { data, error } = await supabase.from('contribuinte').insert(novo).select('id_contribuinte').single();
+async function buscarContribuintePorDocumento(doc) {
+    const { data, error } = await supabase.from('contribuinte')
+        .select('id_contribuinte,tipo,cpf,cnpj,nome,razao_social,rua,numero,bairro')
+        .in(doc.coluna, [doc.digitos, doc.formatado])
+        .maybeSingle();
     if (error) throw error;
-    return { id: data.id_contribuinte, criado: true };
+    return data;
 }
 
-async function resolverContribuinte(payload) {
-    const idSelecionado = payload.fk_contribuinte_id_contribuinte;
-    if (idSelecionado) {
-        const { data: existente, error } = await supabase.from('contribuinte')
-            .select('id_contribuinte')
-            .eq('id_contribuinte', idSelecionado)
-            .maybeSingle();
-        if (error) throw error;
-        if (!existente) throw new Error('O contribuinte selecionado não foi encontrado no cadastro.');
-        return { id: existente.id_contribuinte, criado: false };
+app.get('/api/autos/contribuinte', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const doc = identificarDocumento(req.query.documento);
+    if (doc.erro) return res.status(400).json({ mensagem: doc.erro });
+    try {
+        const contribuinte = await buscarContribuintePorDocumento(doc);
+        return res.json({ contribuinte });
+    } catch (error) {
+        console.error('Erro ao consultar contribuinte do auto:', error.code || error.name);
+        return res.status(500).json({ mensagem: 'Não foi possível consultar o contribuinte.' });
     }
+});
 
-    return localizarOuCriarContribuinte(payload);
+async function resolverContribuinte(payload) {
+    const doc = identificarDocumento(payload.documento || payload.cpf || payload.cnpj);
+    if (doc.erro) throw new Error(doc.erro);
+    const contribuinte = await buscarContribuintePorDocumento(doc);
+    if (!contribuinte) throw new Error('Cadastre o contribuinte antes de gerar o auto.');
+    if (payload.fk_contribuinte_id_contribuinte && payload.fk_contribuinte_id_contribuinte !== contribuinte.id_contribuinte) {
+        throw new Error('O CPF ou CNPJ não corresponde ao contribuinte selecionado.');
+    }
+    const tipoEsperado = doc.tipo === 'CPF' ? 'Fisico' : 'Juridico';
+    if (contribuinte.tipo && contribuinte.tipo !== tipoEsperado) {
+        throw new Error('O documento está classificado com um tipo incompatível no cadastro de contribuintes.');
+    }
+    return contribuinte;
 }
 
 function camposAuto(payload) {
@@ -1750,12 +1754,25 @@ async function buscarAutoCompleto(idAuto) {
     };
 }
 // ROTA DE CRIAÇÃO (POST)
-app.post('/api/autos', protegerRota, protegerPerfil('FISCAL'), async (req, res) => {
-    const matricula = req.session.usuario?.matricula_fiscal;
+app.post('/api/autos', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
+    const usuario = req.session.usuario;
+    const body = req.body || {};
+    const administrador = usuario.perfil === 'ADMINISTRADOR';
+    const matricula = administrador
+        ? String(body.fk_fiscal_matricula || '').trim()
+        : usuario.matricula_fiscal;
+    if (administrador && !matricula) {
+        return res.status(400).json({ mensagem: 'Selecione o fiscal responsável pelo auto.' });
+    }
     if (!matricula) return res.status(403).json({ mensagem: 'A sessão não está vinculada a uma matrícula de fiscal.' });
 
     try {
-        const body = req.body || {};
+        if (administrador) {
+            const { data: fiscal, error } = await supabase.from('fiscal')
+                .select('matricula_fiscal').eq('matricula_fiscal', matricula).maybeSingle();
+            if (error) throw error;
+            if (!fiscal) return res.status(400).json({ mensagem: 'Fiscal responsável não encontrado.' });
+        }
 
         if (!body.numero_auto || !body.data_auto) {
             return res.status(400).json({
@@ -1763,6 +1780,7 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL'), async (req, res) 
             });
         }
 
+        const contribuinte = await resolverContribuinte(body);
         const idAuto = gerarIdAuto();
 
         const infracoesParaSalvar = await prepararInfracoesAuto(
@@ -1770,13 +1788,11 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL'), async (req, res) 
             idAuto
         );
 
-        const contribuinte = await localizarOuCriarContribuinte(body);
-        const contribuinteId = contribuinte.id;
         const auto = {
             ...camposAuto(body),
             id_auto: idAuto,
             fk_fiscal_matricula: matricula,
-            fk_contribuinte_id_contribuinte: contribuinte.id,
+            fk_contribuinte_id_contribuinte: contribuinte.id_contribuinte,
             status_processo: body.status_processo || 'Em Aberto'
         };
 
@@ -1807,7 +1823,7 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL'), async (req, res) 
 
         // Retorna o objeto completo formatado
         const autoCompleto = await buscarAutoCompleto(criado.id_auto);
-        return res.status(201).json({ ...autoCompleto, contribuinte_criado: contribuinte.criado });
+        return res.status(201).json({ ...autoCompleto, contribuinte_criado: false });
     } catch (error) {
         console.error('Erro ao cadastrar auto:', error);
         return res.status(400).json({ mensagem: error.message || 'Não foi possível cadastrar o auto.' });
@@ -1815,9 +1831,11 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL'), async (req, res) 
 });
 
 // ROTA DE EDIÇÃO (PATCH)
-app.patch('/api/autos/:id', protegerRota, protegerPerfil('FISCAL'), async (req, res) => {
-    const matricula = req.session.usuario?.matricula_fiscal;
-    if (!matricula) return res.status(403).json({ mensagem: 'Somente o fiscal responsável pode editar este auto.' });
+app.patch('/api/autos/:id', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
+    const usuario = req.session.usuario;
+    const administrador = usuario.perfil === 'ADMINISTRADOR';
+    const matricula = usuario.matricula_fiscal;
+    if (!administrador && !matricula) return res.status(403).json({ mensagem: 'Somente o fiscal responsável pode editar este auto.' });
     try {
         const camposProtegidos = [
             'infracoes',
@@ -1838,15 +1856,18 @@ app.patch('/api/autos/:id', protegerRota, protegerPerfil('FISCAL'), async (req, 
         const payload = camposAuto(req.body || {});
 
 
-        const { data: autoAtual, error: buscaErro } = await supabase.from('auto_infracao').select('id_auto')
-            .eq('id_auto', req.params.id).eq('fk_fiscal_matricula', matricula).maybeSingle();
+        const busca = supabase.from('auto_infracao').select('id_auto').eq('id_auto', req.params.id);
+        if (!administrador) busca.eq('fk_fiscal_matricula', matricula);
+        const { data: autoAtual, error: buscaErro } = await busca.maybeSingle();
         if (buscaErro) throw buscaErro;
         if (!autoAtual) return res.status(404).json({ mensagem: 'Auto não encontrado ou você não é o fiscal responsável.' });
 
         if (payload.status_processo && !STATUS_PROCESSO_VALIDOS.includes(payload.status_processo)) throw new Error('Status de processo inválido.');
 
         if (Object.keys(payload).length) {
-            const { error } = await supabase.from('auto_infracao').update(payload).eq('id_auto', req.params.id).eq('fk_fiscal_matricula', matricula);
+            const atualizacao = supabase.from('auto_infracao').update(payload).eq('id_auto', req.params.id);
+            if (!administrador) atualizacao.eq('fk_fiscal_matricula', matricula);
+            const { error } = await atualizacao;
             if (error) throw error;
         }
         if (camposProtegidos.some(campo =>
@@ -1865,12 +1886,15 @@ app.patch('/api/autos/:id', protegerRota, protegerPerfil('FISCAL'), async (req, 
     }
 });
 
-app.delete('/api/autos/:id', protegerRota, protegerPerfil('FISCAL'), async (req, res) => {
-    const matricula = req.session.usuario?.matricula_fiscal;
-    if (!matricula) return res.status(403).json({ mensagem: 'Somente o fiscal responsável pode excluir este auto.' });
+app.delete('/api/autos/:id', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
+    const usuario = req.session.usuario;
+    const administrador = usuario.perfil === 'ADMINISTRADOR';
+    const matricula = usuario.matricula_fiscal;
+    if (!administrador && !matricula) return res.status(403).json({ mensagem: 'Somente o fiscal responsável pode excluir este auto.' });
     try {
-        const { data, error } = await supabase.from('auto_infracao').delete()
-            .eq('id_auto', req.params.id).eq('fk_fiscal_matricula', matricula).select('id_auto').maybeSingle();
+        const exclusao = supabase.from('auto_infracao').delete().eq('id_auto', req.params.id);
+        if (!administrador) exclusao.eq('fk_fiscal_matricula', matricula);
+        const { data, error } = await exclusao.select('id_auto').maybeSingle();
         if (error) throw error;
         if (!data) return res.status(404).json({ mensagem: 'Auto não encontrado ou você não é o fiscal responsável.' });
         return res.json({ mensagem: 'Auto excluído.', id_auto: data.id_auto });

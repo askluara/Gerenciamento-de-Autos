@@ -62,6 +62,7 @@ class DefesaService {
             .select(`id_auto, numero_auto, data_auto, status_processo, prazo_defesa_ate, prazo_defesa,
                 contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
                 infracao:infracao!fk_auto_infracao_id_auto (tipo, descricao), defesas:defesa(), pareceres:parecer()`)
+            .not('defesas.ativa', 'is', false)
             .is('defesas', null)
             .is('pareceres', null)
             .eq('status_processo', 'Em Aberto')
@@ -110,14 +111,32 @@ class DefesaService {
             p_fim: fim,
             p_pagina: pagina
         });
-        if (!apenasAutos || !registros.length) return registros;
+        if (!registros.length) return registros;
+        if (!apenasAutos) {
+            const { data, error } = await this.supabase.from('defesa')
+                .select('id_defesa,status_defesa_enum')
+                .in('id_defesa', registros.map(defesa => defesa.id_defesa));
+            if (error) throw error;
+            const situacoes = new Map(data.map(defesa => [defesa.id_defesa, defesa.status_defesa_enum]));
+            return registros.map(defesa => ({
+                ...defesa,
+                status_defesa_enum: situacoes.get(defesa.id_defesa) ?? defesa.status_defesa_enum
+            }));
+        }
 
         const { data, error } = await this.supabase.from('auto_infracao')
-            .select('id_auto, infracao:infracao!fk_auto_infracao_id_auto (tipo, descricao)')
+            .select('id_auto, infracao:infracao!fk_auto_infracao_id_auto (tipo, descricao), defesas:defesa (ativa)')
             .in('id_auto', registros.map(auto => auto.id_auto));
         if (error) throw error;
-        const infracoes = new Map(data.map(auto => [auto.id_auto, auto.infracao]));
-        return registros.map(auto => ({ ...auto, infracao: infracoes.get(auto.id_auto) }));
+        const autosPorId = new Map(data.map(auto => [auto.id_auto, auto]));
+        return registros.map(auto => {
+            const atual = autosPorId.get(auto.id_auto);
+            return {
+                ...auto,
+                infracao: atual?.infracao,
+                possui_defesa: atual ? atual.defesas.some(defesa => defesa.ativa !== false) : auto.possui_defesa
+            };
+        });
     }
 
     consultar(id, documento = false) {
@@ -147,40 +166,23 @@ class DefesaService {
             if (acao === 'cadastrar' || Object.hasOwn(corpo, 'documento')) {
                 dados.documento = documentoValido(corpo.documento);
             }
+            if (acao === 'editar' && Object.hasOwn(corpo, 'url_defesa')) {
+                const endereco = textoOpcional(corpo.url_defesa, 'url_defesa', 2048);
+                if (dados.documento || !endereco || !/^https?:\/\//i.test(endereco) || !URL.canParse(endereco)) {
+                    throw erroValidacao('Informe um link HTTP ou HTTPS, ou envie um arquivo.');
+                }
+                dados.url_defesa = endereco;
+            }
             if (!Object.keys(dados).length) throw erroValidacao('Informe os dados a atualizar.');
             dados.confirmar_fora_prazo = corpo.confirmar_fora_prazo === true;
         }
 
+        if (usuario.perfil === 'ADMINISTRADOR' && ['editar', 'ativar', 'inativar'].includes(acao)) {
+            dados.ajuste_administrativo = true;
+        }
         const ator = usuario.matricula_admin ?? usuario.matricula_analista
             ?? usuario.matricula_coordenador ?? usuario.matricula_fiscal ?? usuario.login;
-        return this.executar('gd_gravar', { p_acao: acao, p_id: id, p_dados: dados, p_ator: String(ator ?? '') })
-            .then(async resultado => {
-                if (acao === 'cadastrar' && resultado?.id_defesa) {
-                    const { error } = await this.supabase
-                        .from('defesa')
-                        .update({ status_defesa_enum: 'Em Análise' })
-                        .eq('id_defesa', resultado.id_defesa)
-                        .eq('ativa', true);
-                    if (error) throw error;
-                }
-                if (acao === 'ativar' && id) {
-                    const { error } = await this.supabase
-                        .from('defesa')
-                        .update({ status_defesa_enum: 'Em Análise' })
-                        .eq('id_defesa', id)
-                        .eq('ativa', true);
-                    if (error) throw error;
-                }
-                if (acao === 'inativar' && id) {
-                    const { error } = await this.supabase
-                        .from('defesa')
-                        .update({ status_defesa_enum: 'Aguardando Defesa' })
-                        .eq('id_defesa', id)
-                        .eq('ativa', false);
-                    if (error) throw error;
-                }
-                return resultado;
-            });
+        return this.executar('gd_gravar', { p_acao: acao, p_id: id, p_dados: dados, p_ator: String(ator ?? '') });
     }
 
     async parecer(id, status, justificativa) {
