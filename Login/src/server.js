@@ -1896,6 +1896,7 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 base_legal,
                 contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
                 infracao:infracao!fk_auto_infracao_id_auto (
+                    id_infracao,
                     descricao,
                     tipo,
                     artigo,
@@ -1920,26 +1921,48 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
 
         const pendentes = (data || []).map(auto => {
             const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
-            const inf = Array.isArray(auto.infracao) ? auto.infracao[0] : auto.infracao;
-            const cat = inf?.catalogo
-                ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
-                : null;
+            const listaInf = Array.isArray(auto.infracao)
+                ? auto.infracao
+                : (auto.infracao ? [auto.infracao] : []);
 
-            const ufms = Number(
-                inf?.valor_base ??
-                inf?.ufm_minima ??
-                cat?.ufm_minima ??
-                0
-            );
+            let somaUfms = 0;
+            let somaMin = 0;
+            let somaMax = 0;
+            let possuiFaixa = false;
+            const descricoes = [];
+
+            listaInf.forEach(inf => {
+                const cat = inf?.catalogo
+                    ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
+                    : null;
+
+                const minItem = inf?.ufm_minima ?? cat?.ufm_minima ?? null;
+                const maxItem = inf?.ufm_maxima ?? cat?.ufm_maxima ?? minItem;
+                const baseItem = inf?.valor_base ?? minItem ?? 0;
+
+                if (minItem !== null && minItem !== undefined) {
+                    possuiFaixa = true;
+                    somaMin += Number(minItem);
+                    somaMax += Number(maxItem ?? minItem);
+                }
+
+                somaUfms += Number(baseItem || 0);
+
+                const descItem =
+                    (cat?.codigo && cat?.descricao ? `${cat.codigo} - ${cat.descricao}` : null) ||
+                    cat?.descricao ||
+                    inf?.descricao ||
+                    inf?.categoria_nome ||
+                    inf?.tipo ||
+                    inf?.dispositivo_conduta ||
+                    inf?.artigo;
+
+                if (descItem) descricoes.push(descItem);
+            });
 
             const descricaoInfracao =
-                cat?.descricao ||
-                inf?.descricao ||
-                inf?.categoria_nome ||
-                inf?.tipo ||
-                inf?.dispositivo_conduta ||
+                descricoes.join(' | ') ||
                 auto.descricao_detalhada ||
-                inf?.artigo ||
                 auto.base_legal ||
                 '-';
 
@@ -1951,10 +1974,10 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 contribuinte: contrib?.nome || 'Não informado',
                 documento: contrib?.cpf || contrib?.cnpj || 'N/A',
                 descricao_infracao: descricaoInfracao,
-                ufms: ufms,
-                ufm_minima: inf?.ufm_minima ?? cat?.ufm_minima ?? null,
-                ufm_maxima: inf?.ufm_maxima ?? cat?.ufm_maxima ?? null,
-                valor_calculado: ufms * VALOR_UFM_REAIS
+                ufms: somaUfms,
+                ufm_minima: possuiFaixa ? somaMin : null,
+                ufm_maxima: possuiFaixa ? somaMax : null,
+                valor_calculado: somaUfms * VALOR_UFM_REAIS
             };
         });
 
@@ -2001,9 +2024,10 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
     }
 });
 
+
 app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
     try {
-        const { fk_auto_infracao_id_auto, valor, data_vencimento } = req.body;
+        const { fk_auto_infracao_id_auto, valor, ufms, data_vencimento } = req.body;
         if (!fk_auto_infracao_id_auto || valor === undefined || valor === null || valor === '') {
             return res.status(400).json({ mensagem: 'Informe o auto de infração e o valor da multa.' });
         }
@@ -2018,7 +2042,16 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
 
         const { data: autoExistente, error: erroAuto } = await supabase
             .from('auto_infracao')
-            .select('id_auto,status_processo')
+            .select(`
+                id_auto,
+                status_processo,
+                infracao:infracao!fk_auto_infracao_id_auto (
+                    id_infracao,
+                    ufm_minima,
+                    ufm_maxima,
+                    catalogo:fk_catalogo_infracao (ufm_minima, ufm_maxima)
+                )
+            `)
             .eq('id_auto', fk_auto_infracao_id_auto)
             .maybeSingle();
         if (erroAuto) throw erroAuto;
@@ -2027,6 +2060,36 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
         }
         if (['Encerrado com Multa', 'Arquivado'].includes(autoExistente.status_processo)) {
             return res.status(409).json({ mensagem: 'Este auto já está encerrado ou arquivado.' });
+        }
+
+        const listaInf = Array.isArray(autoExistente.infracao)
+            ? autoExistente.infracao
+            : (autoExistente.infracao ? [autoExistente.infracao] : []);
+
+        let somaMin = 0;
+        let somaMax = 0;
+        let possuiFaixa = false;
+
+        listaInf.forEach(inf => {
+            const cat = inf?.catalogo
+                ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
+                : null;
+            const minItem = inf?.ufm_minima ?? cat?.ufm_minima ?? null;
+            const maxItem = inf?.ufm_maxima ?? cat?.ufm_maxima ?? minItem;
+            if (minItem !== null && minItem !== undefined) {
+                possuiFaixa = true;
+                somaMin += Number(minItem);
+                somaMax += Number(maxItem ?? minItem);
+            }
+        });
+
+        if (possuiFaixa && ufms !== undefined && ufms !== null && ufms !== '') {
+            const ufmsInformadas = Number(ufms);
+            if (!Number.isInteger(ufmsInformadas) || ufmsInformadas < somaMin || ufmsInformadas > somaMax) {
+                return res.status(400).json({
+                    mensagem: `A quantidade de UFMs deve ser um número inteiro entre ${somaMin} e ${somaMax}.`
+                });
+            }
         }
 
         const { data: multaExistente, error: erroMultaExistente } = await supabase
@@ -2060,6 +2123,13 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
 
         const { data, error } = await supabase.from('multa').insert([novaMulta]).select().single();
         if (error) throw error;
+
+        if (listaInf.length === 1 && ufms !== undefined && ufms !== null && ufms !== '') {
+            await supabase
+                .from('infracao')
+                .update({ valor_base: Number(ufms) })
+                .eq('id_infracao', listaInf[0].id_infracao);
+        }
 
         const { error: erroStatus } = await supabase
             .from('auto_infracao')

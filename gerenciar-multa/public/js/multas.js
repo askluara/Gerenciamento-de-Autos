@@ -5,6 +5,7 @@ let autosPendentes = [];
 let todasMultas = [];
 let autoSelecionado = null;
 let multaSelecionada = null;
+const VALOR_UFM_REAIS = 29.00;
 
 // =========================================================
 // INICIALIZAÇÃO E VALIDAÇÃO DE SESSÃO
@@ -137,13 +138,22 @@ function renderizarPendentes(lista) {
     }
 
     lista.forEach(auto => {
+        const possuiFaixaVariavel =
+            auto.ufm_minima !== null &&
+            auto.ufm_maxima !== null &&
+            auto.ufm_minima !== auto.ufm_maxima;
+
+        const textoUfm = possuiFaixaVariavel
+            ? `${auto.ufms} <small style="color: #64748b;">(${auto.ufm_minima} a ${auto.ufm_maxima})</small>`
+            : `${auto.ufms}`;
+
         const tr = document.createElement('tr');
         tr.dataset.id = auto.id_auto;
         tr.innerHTML = `
             <td><strong>${auto.numero_auto}</strong></td>
             <td>${auto.contribuinte}</td>
             <td>${auto.descricao_infracao}</td>
-            <td>${auto.ufms}</td>
+            <td>${textoUfm}</td>
             <td><strong>${formatarMoeda(auto.valor_calculado)}</strong></td>
             <td>${auto.status_processo || '-'}</td>
         `;
@@ -158,9 +168,32 @@ function selecionarAuto(auto) {
         tr.classList.toggle('is-selected', tr.dataset.id === String(auto.id_auto));
     });
 
+    const inputUfms = document.getElementById('input-ufms-emissao');
+    const inputValor = document.getElementById('input-valor-emissao');
+    const infoFaixa = document.getElementById('faixa-ufm-info');
+
+    const possuiFaixa = auto.ufm_minima !== null && auto.ufm_maxima !== null;
+    let ufmsIniciais = Number(auto.ufms || 0);
+
+    if (possuiFaixa) {
+        ufmsIniciais = ufmsIniciais > 0 ? ufmsIniciais : Number(auto.ufm_minima);
+        inputUfms.min = auto.ufm_minima;
+        inputUfms.max = auto.ufm_maxima;
+        inputUfms.value = ufmsIniciais;
+
+        infoFaixa.textContent = auto.ufm_minima === auto.ufm_maxima
+            ? `Penalidade fixa prevista no catálogo: ${auto.ufm_minima} UFM(s) × R$ 29,00.`
+            : `Faixa legal permitida pela infração: ${auto.ufm_minima} a ${auto.ufm_maxima} UFMs (1 UFM = R$ 29,00).`;
+    } else {
+        inputUfms.min = 1;
+        inputUfms.removeAttribute('max');
+        inputUfms.value = ufmsIniciais > 0 ? ufmsIniciais : '';
+        infoFaixa.textContent = 'Auto sem faixa de UFM vinculada — informe a quantidade de UFMs ou o valor final em R$ (1 UFM = R$ 29,00).';
+    }
+
     document.getElementById('auto-selecionado-label').textContent =
-        `Auto selecionado: ${auto.numero_auto} — ${auto.contribuinte} (${auto.ufms} UFMs)`;
-    document.getElementById('input-valor-emissao').value = Number(auto.valor_calculado || 0).toFixed(2);
+        `Auto selecionado: ${auto.numero_auto} — ${auto.contribuinte}`;
+    inputValor.value = (ufmsIniciais * VALOR_UFM_REAIS).toFixed(2);
     document.getElementById('input-vencimento-emissao').value = dataMaisDias(30);
     document.getElementById('painel-emissao').hidden = false;
 }
@@ -168,8 +201,22 @@ function selecionarAuto(auto) {
 async function emitirMulta() {
     if (!autoSelecionado) return;
 
+    const ufmsRaw = document.getElementById('input-ufms-emissao').value;
     const valor = document.getElementById('input-valor-emissao').value;
     const data_vencimento = document.getElementById('input-vencimento-emissao').value;
+
+    const possuiFaixa = autoSelecionado.ufm_minima !== null && autoSelecionado.ufm_maxima !== null;
+    const ufms = ufmsRaw !== '' ? Number(ufmsRaw) : null;
+
+    if (possuiFaixa) {
+        if (!Number.isInteger(ufms) || ufms < autoSelecionado.ufm_minima || ufms > autoSelecionado.ufm_maxima) {
+            notificarErro(`Informe um número inteiro de UFMs entre ${autoSelecionado.ufm_minima} e ${autoSelecionado.ufm_maxima}.`);
+            return;
+        }
+    } else if (ufms !== null && (!Number.isInteger(ufms) || ufms < 1)) {
+        notificarErro('A quantidade de UFMs deve ser um número inteiro maior ou igual a 1.');
+        return;
+    }
 
     if (!valor || Number(valor) <= 0) {
         notificarErro('Informe um valor válido para a multa.');
@@ -187,6 +234,7 @@ async function emitirMulta() {
             credentials: 'include',
             body: JSON.stringify({
                 fk_auto_infracao_id_auto: autoSelecionado.id_auto,
+                ufms,
                 valor: Number(valor),
                 data_vencimento
             })
@@ -311,6 +359,16 @@ function configurarEventos() {
         document.querySelectorAll('#tabela-pendentes tr').forEach(tr => tr.classList.remove('is-selected'));
         document.getElementById('painel-emissao').hidden = true;
     });
+
+    document.getElementById('input-ufms-emissao')?.addEventListener('input', (e) => {
+        const qtd = Number(e.target.value || 0);
+        const inputValor = document.getElementById('input-valor-emissao');
+        if (inputValor && qtd >= 0) {
+            inputValor.value = (qtd * VALOR_UFM_REAIS).toFixed(2);
+        }
+    });
+
+    
 
     // Filtros da tabela de multas
     document.getElementById('form-filtro-multas')?.addEventListener('submit', (e) => {

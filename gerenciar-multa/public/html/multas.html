@@ -69,13 +69,18 @@
                     <!-- Painel de Emissão -->
                     <div id="painel-emissao" class="painel-acao" hidden>
                         <span id="auto-selecionado-label" class="painel-label"></span>
+                        <p id="faixa-ufm-info" class="fiscal-helper-text" style="margin: 4px 0 12px;"></p>
                         <div class="painel-form-inline">
                             <div class="fiscal-field">
-                                <label>Valor Final (R$)</label>
+                                <label for="input-ufms-emissao">Quantidade de UFMs</label>
+                                <input type="number" id="input-ufms-emissao" step="1" min="1" required>
+                            </div>
+                            <div class="fiscal-field">
+                                <label for="input-valor-emissao">Valor Final (R$)</label>
                                 <input type="number" id="input-valor-emissao" step="0.01" min="0" required>
                             </div>
                             <div class="fiscal-field">
-                                <label>Data de Vencimento</label>
+                                <label for="input-vencimento-emissao">Data de Vencimento</label>
                                 <input type="date" id="input-vencimento-emissao" required>
                             </div>
                         </div>
