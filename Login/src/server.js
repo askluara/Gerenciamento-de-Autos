@@ -1395,7 +1395,6 @@ app.get('/api/autos', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADM
             fiscal:fk_fiscal_matricula (nome)
         `).order('data_auto', { ascending: false });
 
-        consulta = consulta.not('status_processo', 'in', '(Encerrado com Multa,Arquivado)');
         if (req.query.numero) consulta = consulta.ilike('numero_auto', `%${String(req.query.numero).trim()}%`);
         if (req.query.status && STATUS_PROCESSO_VALIDOS.includes(req.query.status)) consulta = consulta.eq('status_processo', req.query.status);
 
