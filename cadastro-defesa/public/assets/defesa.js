@@ -119,32 +119,6 @@
         return auto?.status_processo || 'Não informada';
     }
 
-    function situacaoDefesa(defesa) {
-        if (defesa?.ativa === false) return 'Inativa';
-
-        const situacao = status(defesa?.status_defesa_enum);
-        const equivalentes = {
-            'aguardando defesa': 'Aguardando Defesa',
-            'em aberto': 'Aguardando Defesa',
-            'pendente': 'Aguardando Defesa',
-            'em analise': 'Em Análise',
-            'em analise defesa': 'Em Análise',
-            'defesa apresentada': 'Em Análise',
-            'deferida': 'Deferida',
-            'deferido': 'Deferida',
-            'indeferida': 'Indeferida',
-            'indeferido': 'Indeferida',
-            'julgada': 'Julgada',
-            'julgado': 'Julgado',
-            'inativa': 'Inativa',
-            'ativa': 'Ativa'
-        };
-
-        return equivalentes[situacao] || (defesa?.status_defesa_enum
-            ? String(defesa.status_defesa_enum).trim()
-            : 'Não informada');
-    }
-
     function bloqueioCadastro(auto) {
         if (julgado(auto)) return 'Este auto já tem parecer ou foi julgado.';
         if (encerrado(auto)) return 'Este auto foi encerrado ou arquivado.';
@@ -467,17 +441,20 @@
 
     function renderDefesas(defesas, mensagem) {
         if (!defesas.length) return vazio($('resultados'), mensagem || 'Nenhuma defesa encontrada.');
-        $('resultados').innerHTML = tabela(['Defesa / Auto', 'Contribuinte', 'Protocolo', 'Documento', 'Situação da defesa', 'Ações'], defesas.map((defesa, indice) => {
+        $('resultados').innerHTML = tabela(['Defesa / Auto', 'Contribuinte', 'Protocolo', 'Documento', 'Situação da defesa / auto', 'Ações'], defesas.map((defesa, indice) => {
             const auto = defesa.auto;
             const inativa = defesa.ativa === false;
             const bloqueada = julgado(auto) || encerrado(auto);
             const motivo = bloqueioEdicao(defesa);
             const podeMudar = administrador && !bloqueada && (emAnalise(auto) || (inativa && aguardaDefesa(auto)));
-            const situacaoDefesaExibida = situacaoDefesa(defesa);
+            const rotulo = inativa ? 'Inativa' : defesa.fora_prazo ? 'Ativa · fora do prazo' : 'Ativa';
             return `<tr>
                 <td>${acao(escapar(defesa.id_defesa), indice, 'editar', 'defesa-link')}<small>${escapar(auto?.numero_auto || defesa.id_auto)}</small></td>
                 <td>${contribuinte(auto)}</td><td>${data(defesa.data_envio)}</td><td>${documento(defesa)}</td>
-                <td><span class="defesa-tag ${inativa ? 'neutra' : ''}">${escapar(situacaoDefesaExibida)}</span></td>
+                <td><div class="defesa-situacoes">
+                    <span class="defesa-tag ${inativa ? 'neutra' : defesa.fora_prazo ? 'aviso' : ''}">${escapar(rotulo)}</span>
+                    <small>Auto: ${escapar(situacaoAuto(auto))}</small>
+                </div></td>
                 <td><div class="defesa-acoes">
                     ${!motivo ? acao('Editar', indice, 'editar', 'discreto') : ''}
                     ${podeMudar ? acao(inativa ? 'Ativar' : 'Inativar', indice, 'situacao', inativa ? 'discreto' : 'inativar') : ''}
