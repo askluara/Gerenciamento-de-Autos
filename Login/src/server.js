@@ -1753,20 +1753,23 @@ async function buscarAutoCompleto(idAuto) {
 app.post('/api/autos', protegerRota, protegerPerfil('FISCAL'), async (req, res) => {
     const matricula = req.session.usuario?.matricula_fiscal;
     if (!matricula) return res.status(403).json({ mensagem: 'A sessão não está vinculada a uma matrícula de fiscal.' });
+
     try {
         const body = req.body || {};
-        if (!body.numero_auto || !body.data_auto || !body.tipo_infracao || !body.base_legal) {
-            return res.status(400).json({ mensagem: 'Informe número, data, tipo de infração e base legal.' });
-        }
-		const valorUfms = body.valor_base === undefined || body.valor_base === ''
-    ? null
-    : Number(body.valor_base);
 
-if (valorUfms !== null && (!Number.isInteger(valorUfms) || valorUfms < 0)) {
-    return res.status(400).json({
-        mensagem: 'O valor da multa deve ser um número inteiro positivo, informado em UFMS.'
-    });
-}
+        if (!body.numero_auto || !body.data_auto) {
+            return res.status(400).json({
+                mensagem: 'Informe o número e a data do auto.'
+            });
+        }
+
+        const idAuto = gerarIdAuto();
+
+        const infracoesParaSalvar = await prepararInfracoesAuto(
+            body.infracoes,
+            idAuto
+        );
+
         const contribuinte = await localizarOuCriarContribuinte(body);
         const contribuinteId = contribuinte.id;
         const auto = {
