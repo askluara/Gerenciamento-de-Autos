@@ -1885,6 +1885,125 @@ app.delete('/api/autos/:id', protegerRota, protegerPerfil('FISCAL'), async (req,
 // ==========================================
 const VALOR_UFM_REAIS = 29.00;
 
+function prazoDefesaVencido(dataAutoStr) {
+    if (!dataAutoStr) return false;
+    const partes = String(dataAutoStr).split('T')[0].split('-');
+    if (partes.length !== 3) return false;
+
+    const limite = new Date(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2]));
+    limite.setDate(limite.getDate() + 15);
+    limite.setHours(23, 59, 59, 999);
+
+    return new Date() > limite;
+}
+
+function extrairIdAuto(obj) {
+    if (!obj) return '';
+    return String(
+        obj.fk_auto_infracao_id_auto ??
+        obj.fk_auto_infracao ??
+        obj.id_auto ??
+        obj.auto_id ??
+        obj.numero_auto ??
+        ''
+    ).trim();
+}
+
+function extrairIdDefesa(obj) {
+    if (!obj) return '';
+    return String(
+        obj.fk_defesa_id_defesa ??
+        obj.fk_defesa ??
+        obj.id_defesa ??
+        obj.defesa_id ??
+        obj.id ??
+        ''
+    ).trim();
+}
+
+async function buscarDefesasEPareceres() {
+    let defesas = [];
+    let pareceres = [];
+
+    try {
+        const resDef = await supabase.from('defesa').select('*');
+        if (!resDef.error && resDef.data) {
+            defesas = resDef.data;
+        } else {
+            const resDefPlural = await supabase.from('defesas').select('*');
+            if (!resDefPlural.error && resDefPlural.data) defesas = resDefPlural.data;
+        }
+    } catch (_) {
+        defesas = [];
+    }
+
+    try {
+        const resPar = await supabase.from('parecer').select('*');
+        if (!resPar.error && resPar.data) {
+            pareceres = resPar.data;
+        } else {
+            const resParPlural = await supabase.from('pareceres').select('*');
+            if (!resParPlural.error && resParPlural.data) pareceres = resParPlural.data;
+        }
+    } catch (_) {
+        pareceres = [];
+    }
+
+    return { defesas, pareceres };
+}
+
+function autoAptoParaMulta(auto, defesas = [], pareceres = []) {
+    const status = (auto.status_processo || 'Em Aberto').trim();
+
+    if (['Encerrado com Multa', 'Arquivado', 'Deferido', 'Improcedente', 'Cancelado'].includes(status)) {
+        return false;
+    }
+
+    if (['Procedente', 'Indeferido', 'Em Julgamento'].includes(status)) {
+        return true;
+    }
+
+    const idAuto = String(auto.id_auto || '').trim();
+    const numAuto = String(auto.numero_auto || '').trim();
+
+    const defesasDoAuto = defesas.filter(d => {
+        const refAuto = extrairIdAuto(d);
+        return refAuto !== '' && (refAuto === idAuto || (numAuto !== '' && refAuto === numAuto));
+    });
+    const idsDefesa = defesasDoAuto.map(d => extrairIdDefesa(d)).filter(Boolean);
+
+    const pareceresAtivos = pareceres.filter(p => {
+        const refAuto = extrairIdAuto(p);
+        const refDefesa = extrairIdDefesa(p);
+        const mesmoAuto =
+            (refAuto !== '' && (refAuto === idAuto || (numAuto !== '' && refAuto === numAuto))) ||
+            (refDefesa !== '' && idsDefesa.includes(refDefesa));
+
+        const statusParecer = String(p.decisao || p.resultado || p.status || '').toLowerCase().trim();
+        return mesmoAuto && statusParecer !== 'cancelado';
+    });
+
+    // Se há parecer ativo (ex: Procedente), ele prevalece mesmo se prazo_cobranca_suspenso ainda estiver true
+    if (pareceresAtivos.length > 0) {
+        return pareceresAtivos.some(p => {
+            const decisao = String(p.decisao || p.resultado || p.status || '').toLowerCase().trim();
+            return decisao === 'procedente' || decisao === 'indeferido';
+        });
+    }
+
+    // Sem parecer ativo: se houver defesa em andamento ou cobrança suspensa, aguarda julgamento
+    if (
+        auto.prazo_cobranca_suspenso === true ||
+        defesasDoAuto.length > 0 ||
+        ['Em Análise', 'Em Defesa', 'Aguardando Parecer', 'Defesa Apresentada'].includes(status)
+    ) {
+        return false;
+    }
+
+    // Sem defesa e sem parecer: libera apenas após vencer o prazo de 15 dias
+    return prazoDefesaVencido(auto.data_auto);
+}
+
 app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
     try {
         const { data, error } = await supabase
@@ -1894,6 +2013,7 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 numero_auto,
                 data_auto,
                 status_processo,
+                prazo_cobranca_suspenso,
                 descricao_detalhada,
                 base_legal,
                 contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
@@ -1916,72 +2036,75 @@ app.get('/api/multas/pendentes', protegerRota, protegerPerfil('FISCAL', 'ADMINIS
                 )
             `)
             .not('status_processo', 'in', '("Encerrado com Multa","Arquivado")')
-            .eq('prazo_cobranca_suspenso', false)
             .order('data_auto', { ascending: false });
 
         if (error) throw error;
 
-        const pendentes = (data || []).map(auto => {
-            const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
-            const listaInf = Array.isArray(auto.infracao)
-                ? auto.infracao
-                : (auto.infracao ? [auto.infracao] : []);
+        const { defesas, pareceres } = await buscarDefesasEPareceres();
 
-            let somaUfms = 0;
-            let somaMin = 0;
-            let somaMax = 0;
-            let possuiFaixa = false;
-            const descricoes = [];
+        const pendentes = (data || [])
+            .filter(auto => autoAptoParaMulta(auto, defesas, pareceres))
+            .map(auto => {
+                const contrib = Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte;
+                const listaInf = Array.isArray(auto.infracao)
+                    ? auto.infracao
+                    : (auto.infracao ? [auto.infracao] : []);
 
-            listaInf.forEach(inf => {
-                const cat = inf?.catalogo
-                    ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
-                    : null;
+                let somaUfms = 0;
+                let somaMin = 0;
+                let somaMax = 0;
+                let possuiFaixa = false;
+                const descricoes = [];
 
-                const minItem = inf?.ufm_minima ?? cat?.ufm_minima ?? null;
-                const maxItem = inf?.ufm_maxima ?? cat?.ufm_maxima ?? minItem;
-                const baseItem = inf?.valor_base ?? minItem ?? 0;
+                listaInf.forEach(inf => {
+                    const cat = inf?.catalogo
+                        ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
+                        : null;
 
-                if (minItem !== null && minItem !== undefined) {
-                    possuiFaixa = true;
-                    somaMin += Number(minItem);
-                    somaMax += Number(maxItem ?? minItem);
-                }
+                    const minItem = inf?.ufm_minima ?? cat?.ufm_minima ?? null;
+                    const maxItem = inf?.ufm_maxima ?? cat?.ufm_maxima ?? minItem;
+                    const baseItem = inf?.valor_base ?? minItem ?? 0;
 
-                somaUfms += Number(baseItem || 0);
+                    if (minItem !== null && minItem !== undefined) {
+                        possuiFaixa = true;
+                        somaMin += Number(minItem);
+                        somaMax += Number(maxItem ?? minItem);
+                    }
 
-                const descItem =
-                    (cat?.codigo && cat?.descricao ? `${cat.codigo} - ${cat.descricao}` : null) ||
-                    cat?.descricao ||
-                    inf?.descricao ||
-                    inf?.categoria_nome ||
-                    inf?.tipo ||
-                    inf?.dispositivo_conduta ||
-                    inf?.artigo;
+                    somaUfms += Number(baseItem || 0);
 
-                if (descItem) descricoes.push(descItem);
+                    const descItem =
+                        (cat?.codigo && cat?.descricao ? `${cat.codigo} - ${cat.descricao}` : null) ||
+                        cat?.descricao ||
+                        inf?.descricao ||
+                        inf?.categoria_nome ||
+                        inf?.tipo ||
+                        inf?.dispositivo_conduta ||
+                        inf?.artigo;
+
+                    if (descItem) descricoes.push(descItem);
+                });
+
+                const descricaoInfracao =
+                    descricoes.join(' | ') ||
+                    auto.descricao_detalhada ||
+                    auto.base_legal ||
+                    '-';
+
+                return {
+                    id_auto: auto.id_auto,
+                    numero_auto: auto.numero_auto || auto.id_auto,
+                    data_auto: auto.data_auto,
+                    status_processo: auto.status_processo,
+                    contribuinte: contrib?.nome || 'Não informado',
+                    documento: contrib?.cpf || contrib?.cnpj || 'N/A',
+                    descricao_infracao: descricaoInfracao,
+                    ufms: somaUfms,
+                    ufm_minima: possuiFaixa ? somaMin : null,
+                    ufm_maxima: possuiFaixa ? somaMax : null,
+                    valor_calculado: somaUfms * VALOR_UFM_REAIS
+                };
             });
-
-            const descricaoInfracao =
-                descricoes.join(' | ') ||
-                auto.descricao_detalhada ||
-                auto.base_legal ||
-                '-';
-
-            return {
-                id_auto: auto.id_auto,
-                numero_auto: auto.numero_auto || auto.id_auto,
-                data_auto: auto.data_auto,
-                status_processo: auto.status_processo,
-                contribuinte: contrib?.nome || 'Não informado',
-                documento: contrib?.cpf || contrib?.cnpj || 'N/A',
-                descricao_infracao: descricaoInfracao,
-                ufms: somaUfms,
-                ufm_minima: possuiFaixa ? somaMin : null,
-                ufm_maxima: possuiFaixa ? somaMax : null,
-                valor_calculado: somaUfms * VALOR_UFM_REAIS
-            };
-        });
 
         return res.json(pendentes);
     } catch (err) {
@@ -2063,7 +2186,6 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
     }
 });
 
-
 app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
     try {
         const { fk_auto_infracao_id_auto, ufms, data_vencimento } = req.body;
@@ -2084,7 +2206,10 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
             .from('auto_infracao')
             .select(`
                 id_auto,
+                numero_auto,
+                data_auto,
                 status_processo,
+                prazo_cobranca_suspenso,
                 infracao:infracao!fk_auto_infracao_id_auto (
                     id_infracao,
                     ufm_minima,
@@ -2100,6 +2225,13 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
         }
         if (['Encerrado com Multa', 'Arquivado'].includes(autoExistente.status_processo)) {
             return res.status(409).json({ mensagem: 'Este auto já está encerrado ou arquivado.' });
+        }
+
+        const { defesas, pareceres } = await buscarDefesasEPareceres();
+        if (!autoAptoParaMulta(autoExistente, defesas, pareceres)) {
+            return res.status(409).json({
+                mensagem: 'Este auto ainda está no prazo de defesa ou aguardando julgamento.'
+            });
         }
 
         const listaInf = Array.isArray(autoExistente.infracao)
