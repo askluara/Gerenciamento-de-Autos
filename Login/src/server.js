@@ -1574,41 +1574,46 @@ function gerarIdAuto() {
     return require('crypto').randomBytes(8).toString('hex').slice(0, 11).toUpperCase();
 }
 
-async function buscarContribuintePorDocumento(doc) {
-    const { data, error } = await supabase.from('contribuinte')
-        .select('id_contribuinte,tipo,cpf,cnpj,nome,razao_social,rua,numero,bairro')
-        .in(doc.coluna, [doc.digitos, doc.formatado])
-        .maybeSingle();
-    if (error) throw error;
-    return data;
-}
-
-app.get('/api/autos/contribuinte', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    const doc = identificarDocumento(req.query.documento);
-    if (doc.erro) return res.status(400).json({ mensagem: doc.erro });
-    try {
-        const contribuinte = await buscarContribuintePorDocumento(doc);
-        return res.json({ contribuinte });
-    } catch (error) {
-        console.error('Erro ao consultar contribuinte do auto:', error.code || error.name);
-        return res.status(500).json({ mensagem: 'Não foi possível consultar o contribuinte.' });
-    }
-});
-
-async function resolverContribuinte(payload) {
-    const doc = identificarDocumento(payload.documento || payload.cpf || payload.cnpj);
+// Recebe um único documento (CPF ou CNPJ), identifica o tipo, localiza o contribuinte
+// e, se ele ainda não existir, cadastra. Retorna { id, criado }.
+async function localizarOuCriarContribuinte(payload) {
+    const informado = payload.documento || payload.cpf || payload.cnpj;
+    if (!informado) throw new Error('Informe o CPF ou o CNPJ do contribuinte.');
+    const doc = identificarDocumento(informado);
     if (doc.erro) throw new Error(doc.erro);
-    const contribuinte = await buscarContribuintePorDocumento(doc);
-    if (!contribuinte) throw new Error('Cadastre o contribuinte antes de gerar o auto.');
-    if (payload.fk_contribuinte_id_contribuinte && payload.fk_contribuinte_id_contribuinte !== contribuinte.id_contribuinte) {
-        throw new Error('O CPF ou CNPJ não corresponde ao contribuinte selecionado.');
+
+    const fisica = doc.tipo === 'CPF';
+    const { data: encontrados, error: buscaErro } = await supabase.from('contribuinte')
+        .select('id_contribuinte,tipo,contribuinte_tipo,cpf,cnpj,nome,razao_social')
+        .or(`${doc.coluna}.eq.${doc.digitos},${doc.coluna}.eq.${doc.formatado}`)
+        .limit(1);
+    if (buscaErro) throw buscaErro;
+    const existente = encontrados?.[0];
+    if (existente) {
+        const tipoEsperado = fisica ? 'Fisico' : 'Juridico';
+        if (existente.tipo && existente.tipo !== tipoEsperado) throw new Error('O documento encontrado está classificado com um tipo incompatível no cadastro de contribuintes.');
+        return { id: existente.id_contribuinte, criado: false };
     }
-    const tipoEsperado = doc.tipo === 'CPF' ? 'Fisico' : 'Juridico';
-    if (contribuinte.tipo && contribuinte.tipo !== tipoEsperado) {
-        throw new Error('O documento está classificado com um tipo incompatível no cadastro de contribuintes.');
-    }
-    return contribuinte;
+
+    const nome = String(payload.nome_contribuinte || payload.razao_social || '').trim();
+    if (!nome) throw new Error(fisica ? 'Informe o nome da pessoa física.' : 'Informe a razão social da pessoa jurídica.');
+
+    const novo = {
+        id_contribuinte: require('crypto').randomUUID(),
+        nome,
+        tipo: fisica ? 'Fisico' : 'Juridico',
+        contribuinte_tipo: fisica ? 1 : 2,
+        cpf: fisica ? doc.digitos : null,
+        cnpj: fisica ? null : doc.digitos,
+        razao_social: fisica ? null : nome,
+        rua: payload.rua || null,
+        numero: payload.numero || null,
+        bairro: payload.bairro || null
+    };
+
+    const { data, error } = await supabase.from('contribuinte').insert(novo).select('id_contribuinte').single();
+    if (error) throw error;
+    return { id: data.id_contribuinte, criado: true };
 }
 
 function camposAuto(payload) {
@@ -1780,7 +1785,6 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
             });
         }
 
-        const contribuinte = await resolverContribuinte(body);
         const idAuto = gerarIdAuto();
 
         const infracoesParaSalvar = await prepararInfracoesAuto(
@@ -1788,11 +1792,12 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
             idAuto
         );
 
+        const contribuinte = await localizarOuCriarContribuinte(body);
         const auto = {
             ...camposAuto(body),
             id_auto: idAuto,
             fk_fiscal_matricula: matricula,
-            fk_contribuinte_id_contribuinte: contribuinte.id_contribuinte,
+            fk_contribuinte_id_contribuinte: contribuinte.id,
             status_processo: body.status_processo || 'Em Aberto'
         };
 
@@ -1823,7 +1828,7 @@ app.post('/api/autos', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
 
         // Retorna o objeto completo formatado
         const autoCompleto = await buscarAutoCompleto(criado.id_auto);
-        return res.status(201).json({ ...autoCompleto, contribuinte_criado: false });
+        return res.status(201).json({ ...autoCompleto, contribuinte_criado: contribuinte.criado });
     } catch (error) {
         console.error('Erro ao cadastrar auto:', error);
         return res.status(400).json({ mensagem: error.message || 'Não foi possível cadastrar o auto.' });

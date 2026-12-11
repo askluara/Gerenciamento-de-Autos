@@ -46,7 +46,7 @@ type DbAuto = {
   observacoes?: string | null;
   imagens_urls?: string[] | null;
 };
-type Contribuinte = { id_contribuinte: string; nome?: string; razao_social?: string; cpf?: string; cnpj?: string; tipo?: string; rua?: string; numero?: string; bairro?: string };
+type Contribuinte = { id_contribuinte: string; nome?: string; razao_social?: string; cpf?: string; cnpj?: string; tipo?: string };
 type Fiscal = { matricula_fiscal: string; nome: string };
 type CatalogoInfracao = {
   id_catalogo: number;
@@ -228,64 +228,6 @@ function FormSection({ number, title, description, children }: { number: string;
   return <section className="border border-border bg-card"><div className="flex gap-4 border-b border-border p-5"><span className="font-['Segoe_UI'] text-xs font-bold text-primary">{number}</span><div><h2 className="font-['Segoe_UI'] text-lg font-bold">{title}</h2><p className="mt-1 text-xs text-muted-foreground">{description}</p></div></div><div className="p-5 md:p-6">{children}</div></section>;
 }
 
-function CadastroContribuinteModal({ documento, concluir, fechar }: {
-  documento: string;
-  concluir: (contribuinte: Contribuinte) => void;
-  fechar: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [salvando, setSalvando] = useState(false);
-  const [erro, setErro] = useState("");
-
-  useEffect(() => {
-    const elemento = dialog.current;
-    elemento?.showModal();
-    return () => elemento?.close();
-  }, []);
-
-  async function cadastrar(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSalvando(true);
-    setErro("");
-    const dados = Object.fromEntries(new FormData(event.currentTarget));
-    try {
-      const resultado = await api<{ contribuinte: Contribuinte }>("/api/contribuintes", {
-        method: "POST",
-        body: JSON.stringify({ ...dados, documento }),
-      });
-      concluir(resultado.contribuinte);
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Não foi possível cadastrar o contribuinte.");
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <dialog ref={dialog} aria-labelledby="cadastro-contribuinte-titulo"
-      className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-lg border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50"
-      onCancel={(event) => { event.preventDefault(); if (!salvando) fechar(); }}>
-      <h2 id="cadastro-contribuinte-titulo" className="mb-4 text-xl font-bold">Cadastrar contribuinte</h2>
-      <form onSubmit={cadastrar}>
-        <fieldset disabled={salvando} className="grid gap-4 sm:grid-cols-2">
-          <Field label="CPF ou CNPJ"><input value={documento} readOnly className={inputClass} /></Field>
-          <Field label="Nome / Razão social" required><input name="nome" required maxLength={150} className={inputClass} /></Field>
-          <Field label="CEP" required><input name="cep" required maxLength={9} inputMode="numeric" className={inputClass} /></Field>
-          <Field label="Logradouro / Rua" required><input name="rua" required maxLength={150} className={inputClass} /></Field>
-          <Field label="Número"><input name="numero" maxLength={20} className={inputClass} /></Field>
-          <Field label="Bairro"><input name="bairro" maxLength={100} className={inputClass} /></Field>
-          <Field label="E-mail"><input name="email" type="email" maxLength={150} className={inputClass} /></Field>
-          <Field label="Telefone"><input name="telefone" type="tel" maxLength={15} className={inputClass} /></Field>
-        </fieldset>
-        {erro && <p role="alert" className="mt-4 text-sm text-red-700">{erro}</p>}
-        <div className="mt-6 flex justify-end gap-3">
-          <button type="button" disabled={salvando} onClick={fechar} className="border border-border px-4 py-2 text-sm font-semibold">Cancelar</button>
-          <button type="submit" disabled={salvando} className="bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60">{salvando ? "Salvando..." : "Salvar contribuinte"}</button>
-        </div>
-      </form>
-    </dialog>
-  );
-}
-
 export default function App() {
   const [screen, setScreen] = useState<Screen>("autos");
   const [autos, setAutos] = useState<Auto[]>([]);
@@ -306,13 +248,6 @@ const [ufmAplicada, setUfmAplicada] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Auto | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [documentoAuto, setDocumentoAuto] = useState("");
-  const [contribuinteAuto, setContribuinteAuto] = useState<Contribuinte | null>(null);
-  const [statusBusca, setStatusBusca] = useState<"inicial" | "buscando" | "encontrado" | "ausente" | "erro">("inicial");
-  const [erroBusca, setErroBusca] = useState("");
-  const [cadastroContribuinteAberto, setCadastroContribuinteAberto] = useState(false);
-  const buscaContribuinte = useRef<AbortController | null>(null);
-
   function showNotice(message: string) { setNotice(message); window.setTimeout(() => setNotice(""), 4000); }
 
   async function loadAutos(perfil = usuario?.perfil) {
@@ -434,7 +369,6 @@ await loadAutos(perfil);
   useEffect(() => {
     function atualizarTela() {
       const cadastro = podeCadastrar && window.location.hash === "#cadastrar";
-      redefinirContribuinte();
       setInfracoesSelecionadas([]);
       setInfracaoCatalogoSelecionada("");
       setUfmAplicada("");
@@ -452,39 +386,9 @@ await loadAutos(perfil);
     window.location.hash = next === "novo" && podeCadastrar ? "#cadastrar" : "";
   }
 
-  function redefinirContribuinte(documento = "") {
-    buscaContribuinte.current?.abort();
-    setDocumentoAuto(documento);
-    setContribuinteAuto(null);
-    setStatusBusca("inicial");
-    setErroBusca("");
-    setCadastroContribuinteAberto(false);
-  }
-
-  async function pesquisarContribuinte() {
-    if (!documentoAuto || statusBusca === "buscando") return;
-    const controller = new AbortController();
-    buscaContribuinte.current = controller;
-    setStatusBusca("buscando");
-    setContribuinteAuto(null);
-    try {
-      const { contribuinte } = await api<{ contribuinte: Contribuinte | null }>(
-        `/api/autos/contribuinte?documento=${encodeURIComponent(documentoAuto)}`,
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted) return;
-      setContribuinteAuto(contribuinte);
-      setStatusBusca(contribuinte ? "encontrado" : "ausente");
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setErroBusca(error instanceof Error ? error.message : "Não foi possível consultar o contribuinte.");
-      setStatusBusca("erro");
-    }
-  }
-
   async function handleCreateAuto(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!contribuinteAuto || busy) return;
+    if (busy) return;
     setBusy(true);
     const form = new FormData(event.currentTarget);
     const dataInicio = String(form.get("data_inicio") || "");
@@ -496,6 +400,10 @@ await loadAutos(perfil);
 
     // Captura dos novos campos do formulário
     const localOcorrencia = String(form.get("local_ocorrencia") || "").trim();
+
+    const rua = String(form.get("rua") || "").trim();
+    const numero = String(form.get("numero") || "").trim();
+    const bairro = String(form.get("bairro") || "").trim();
 
     const assinou = String(form.get("responsavel_assinou") || "");
     const testemunhaNome = String(form.get("testemunha_nome") || "").trim();
@@ -540,13 +448,15 @@ await loadAutos(perfil);
         data_auto: dataInicio,
         prazo_defesa: prazo.toISOString().slice(0, 10),
         local_ocorrencia: localOcorrencia,
-
+        rua: rua || null,
+        numero: numero || null,
+        bairro: bairro || null,
         descricao_detalhada: descricao,
         status_processo: "Em Aberto",
         fk_fiscal_matricula: fiscalMatricula,
-        fk_contribuinte_id_contribuinte: contribuinteAuto.id_contribuinte,
+        nome_contribuinte: String(form.get("nome_contribuinte") || "").trim(),
         nome_fantasia: String(form.get("nome_fantasia") || "").trim(),
-        documento: documentoAuto,
+        documento: String(form.get("documento") || "").trim(),
         cnae: String(form.get("cnae") || "").trim(),
         inicio_fiscalizacao: `${dataInicio}T${horaInicio}:00`,
         fim_fiscalizacao: `${dataFim}T${horaFim}:00`,
@@ -570,7 +480,7 @@ setInfracoesSelecionadas([]);
 setInfracaoCatalogoSelecionada("");
 setUfmAplicada("");
 
-showNotice(`Auto ${created.numero_auto || payload.numero_auto} cadastrado com sucesso.`);
+showNotice(`Auto ${created.numero_auto || payload.numero_auto} cadastrado com sucesso.${created.contribuinte_criado ? " Novo contribuinte cadastrado." : ""}`);
 navigate("autos");
     } catch (error) { showNotice(error instanceof Error ? error.message : "Não foi possível cadastrar o auto."); }
     finally { setBusy(false); }
@@ -707,42 +617,42 @@ const podeGerenciarAuto = (auto: Auto) =>
           {screen === "novo" && <div><button onClick={() => navigate("autos")} className="mb-5 flex items-center gap-2 text-xs font-bold text-muted-foreground hover:text-primary"><ArrowLeft size={15} /> Voltar para autos</button><PageHeading eyebrow="Cadastro" title="Novo auto de infração" description="Preencha os dados do estabelecimento, da fiscalização e da ocorrência." />
             <form onSubmit={handleCreateAuto} className="grid gap-6 xl:grid-cols-[1fr_310px]"><div className="space-y-6">
               <FormSection number="00" title="Identificação do auto" description="Informe o número que consta na versão física do documento."><Field label="Número do auto de infração" required><input name="numero_auto" required className={inputClass} placeholder="Digite o número impresso no auto físico" /></Field></FormSection>
-              <FormSection number="01" title="Identificação do contribuinte" description="Pesquise pelo CPF ou CNPJ para vincular o cadastro ao auto.">
-                <div className="flex flex-wrap items-end gap-3">
-                  <Field label="CPF ou CNPJ" required>
-                    <input required inputMode="numeric" autoComplete="off" value={documentoAuto} disabled={busy}
-                      onChange={(event) => redefinirContribuinte(maskDocumento(event.target.value))}
-                      onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void pesquisarContribuinte(); } }}
-                      placeholder="Digite o CPF ou o CNPJ" className={inputClass} />
-                  </Field>
-                  <button type="button" disabled={busy || !documentoAuto || statusBusca === "buscando"}
-                    onClick={pesquisarContribuinte} className="flex h-11 items-center gap-2 bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-60">
-                    <Search size={16} /> {statusBusca === "buscando" ? "Pesquisando..." : "Pesquisar"}
-                  </button>
-                </div>
-                {statusBusca === "erro" && <p role="alert" className="mt-3 text-sm text-red-700">{erroBusca}</p>}
-                {statusBusca === "ausente" && (
-                  <div className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                    <p role="status">{usuario?.perfil === "ADMINISTRADOR"
-                      ? "Contribuinte não encontrado. Cadastre-o para continuar."
-                      : "Contribuinte não encontrado. Solicite o cadastro a um administrador para continuar."}</p>
-                    {usuario?.perfil === "ADMINISTRADOR" && (
-                      <button type="button" onClick={() => setCadastroContribuinteAberto(true)}
-                        className="mt-2 font-bold text-primary underline">Cadastrar contribuinte</button>
-                    )}
-                  </div>
-                )}
-                {contribuinteAuto && (
-                  <div className="mt-4 grid gap-4 rounded-md border border-border bg-muted/40 p-4 md:grid-cols-2">
-                    <DetailField label="Nome / Razão social" value={nameOf(contribuinteAuto)} />
-                    <DetailField label="Endereço cadastrado" value={[contribuinteAuto.rua, contribuinteAuto.numero, contribuinteAuto.bairro].filter(Boolean).join(", ")} />
-                  </div>
-                )}
-                <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  <Field label="Nome fantasia"><input name="nome_fantasia" className={inputClass} /></Field>
-                  <Field label="CNAE da atividade" required><input name="cnae" required className={inputClass} placeholder="Ex.: 5611-2/01" /></Field>
-                </div>
-              </FormSection>
+              <FormSection
+  number="01"
+  title="Identificação do Contribuinte"
+  description="Informe os dados cadastrais e o endereço do contribuinte fiscalizado."
+>
+  <div className="grid gap-4 md:grid-cols-2">
+    <Field label="Nome / Razão Social" required>
+      <input name="nome_contribuinte" required className={inputClass} placeholder="Nome da pessoa ou razão social" />
+    </Field>
+
+    <Field label="Nome Fantasia">
+      <input name="nome_fantasia" className={inputClass} placeholder="Nome fantasia (opcional)" />
+    </Field>
+
+    <Field label="CPF ou CNPJ" required>
+      <input name="documento" required className={inputClass} placeholder="Digite o CPF ou o CNPJ" />
+    </Field>
+
+    <Field label="CNAE da atividade" required>
+      <input name="cnae" required className={inputClass} placeholder="Ex.: 5611-2/01" />
+    </Field>
+  </div>
+
+  {/* Endereço do Contribuinte */}
+  <div className="mt-4 grid gap-4 md:grid-cols-3">
+    <Field label="Logradouro / Rua">
+      <input name="rua" className={inputClass} placeholder="Rua / Avenida do contribuinte" />
+    </Field>
+    <Field label="Número">
+      <input name="numero" className={inputClass} placeholder="Nº" />
+    </Field>
+    <Field label="Bairro">
+      <input name="bairro" className={inputClass} placeholder="Bairro" />
+    </Field>
+  </div>
+</FormSection>
               <FormSection number="02" title="Período da fiscalização" description="Registre a data e o horário de início e término da ação fiscal."><div className="grid gap-4 md:grid-cols-2"><Field label="Data de início" required><input name="data_inicio" type="date" required defaultValue={today()} className={inputClass} /></Field><Field label="Hora de início" required><input name="hora_inicio" type="time" required className={inputClass} /></Field><Field label="Data de término" required><input name="data_fim" type="date" required defaultValue={today()} className={inputClass} /></Field><Field label="Hora de término" required><input name="hora_fim" type="time" required className={inputClass} /></Field></div></FormSection>
               <FormSection
   number="03"
@@ -949,10 +859,9 @@ const podeGerenciarAuto = (auto: Auto) =>
               </FormSection>
               <FormSection number="08" title="Observações" description="Acrescente informações complementares relevantes para o processo."><Field label="Observações"><textarea name="observacoes" rows={4} className="w-full resize-y border border-border bg-white p-3.5 text-sm outline-none focus:border-primary" placeholder="Informações adicionais..." /></Field></FormSection>
               <FormSection number="09" title="Imagens da fiscalização" description="Adicione fotografias que documentem a ocorrência (até 6 imagens, 2 MB cada)."><Field label="Adicionar imagens"><input name="imagens" type="file" accept="image/*" multiple className="block w-full border border-dashed border-border bg-muted/30 p-4 text-sm file:mr-4 file:border-0 file:bg-primary file:px-4 file:py-2 file:font-bold file:text-primary-foreground" /></Field><p className="mt-2 text-xs text-muted-foreground">As imagens serão armazenadas no Supabase Storage, no bucket autos-evidencias.</p></FormSection>
-            </div><aside><div className="sticky top-24 border border-border bg-card"><div className="border-b border-border p-5"><p className="font-['Segoe_UI'] text-lg font-bold">Resumo da lavratura</p></div><div className="space-y-5 p-5">{[["Número do auto", "Informado pelo fiscal"], ["Agente responsável", usuario?.perfil === "ADMINISTRADOR" ? "Fiscal selecionado no formulário" : fiscais.find((f) => f.matricula_fiscal === usuario?.matricula_fiscal)?.nome || usuario?.nome || "Sessão autenticada"], ["Prazo de defesa", "15 dias após o início"], ["Situação inicial", "Em Aberto"]].map(([label, value]) => <div key={label}><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold">{value}</p></div>)}<div className="border-l-2 border-amber-500 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"><b>Atenção:</b> confira os dados antes de gerar o auto.</div><button disabled={busy || !contribuinteAuto} type="submit" className="flex h-12 w-full items-center justify-center gap-2 bg-primary text-sm font-bold text-primary-foreground disabled:opacity-60"><FilePlus2 size={18} /> {busy ? "Salvando..." : "Gerar auto"}</button><button
+            </div><aside><div className="sticky top-24 border border-border bg-card"><div className="border-b border-border p-5"><p className="font-['Segoe_UI'] text-lg font-bold">Resumo da lavratura</p></div><div className="space-y-5 p-5">{[["Número do auto", "Informado pelo fiscal"], ["Agente responsável", usuario?.perfil === "ADMINISTRADOR" ? "Fiscal selecionado no formulário" : fiscais.find((f) => f.matricula_fiscal === usuario?.matricula_fiscal)?.nome || usuario?.nome || "Sessão autenticada"], ["Prazo de defesa", "15 dias após o início"], ["Situação inicial", "Em Aberto"]].map(([label, value]) => <div key={label}><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold">{value}</p></div>)}<div className="border-l-2 border-amber-500 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"><b>Atenção:</b> confira os dados antes de gerar o auto.</div><button disabled={busy} type="submit" className="flex h-12 w-full items-center justify-center gap-2 bg-primary text-sm font-bold text-primary-foreground disabled:opacity-60"><FilePlus2 size={18} /> {busy ? "Salvando..." : "Gerar auto"}</button><button
   type="reset"
   onClick={() => {
-    redefinirContribuinte();
     setInfracoesSelecionadas([]);
     setInfracaoCatalogoSelecionada("");
     setUfmAplicada("");
@@ -964,17 +873,6 @@ const podeGerenciarAuto = (auto: Auto) =>
 
         </main>
       </div>
-
-
-      {screen === "novo" && cadastroContribuinteAberto && usuario?.perfil === "ADMINISTRADOR" && (
-        <CadastroContribuinteModal documento={documentoAuto}
-          fechar={() => setCadastroContribuinteAberto(false)}
-          concluir={(contribuinte) => {
-            setContribuinteAuto(contribuinte);
-            setStatusBusca("encontrado");
-            setCadastroContribuinteAberto(false);
-          }} />
-      )}
 
 
 {selectedAuto && (
