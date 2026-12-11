@@ -17,7 +17,10 @@
     let filtros = {};
     let consultaAtual = 0;
     let administrador = false;
+    let perfil = '';
     let alterandoSituacao = false;
+    let alterandoParecerDefesa = false;
+    let defesaEmParecer;
     let aberturaEdicao = 0;
     const maxArquivo = 10 * 1024 * 1024;
 
@@ -68,7 +71,8 @@
     }
 
     function julgado(auto) {
-        return auto?.possui_parecer || ['deferido', 'indeferido', 'julgado'].includes(status(auto?.status_processo));
+        return auto?.possui_parecer
+            || ['deferido', 'indeferido', 'julgado'].includes(status(auto?.status_processo));
     }
 
     function encerrado(auto) {
@@ -117,6 +121,12 @@
         if (aguardaDefesa(auto)) return 'Aguardando Defesa';
         if (emAnalise(auto)) return 'Em Análise';
         return auto?.status_processo || 'Não informada';
+    }
+
+    function situacaoDefesa(defesa) {
+        if (defesa?.ativa === false) return 'Inativa';
+        const atual = String(defesa?.status_defesa_enum || '').trim();
+        return atual || (defesa?.fora_prazo ? 'Ativa · fora do prazo' : 'Ativa');
     }
 
     function bloqueioCadastro(auto) {
@@ -387,7 +397,7 @@
         botao.disabled = true;
         try {
             const texto = ativar
-                ? 'Deseja ativar esta defesa? O auto retornará para “Em Análise”.'
+                ? 'Deseja ativar esta defesa? O auto retornará para “Defesa Apresentada”.'
                 : 'Deseja inativar esta defesa? O auto retornará para “Aguardando Defesa” quando ela for a última defesa ativa. Você poderá reativá-la nesta tela.';
             if (!await confirmarModal(texto, { titulo: rotulo, tipo: ativar ? 'info' : 'danger' })) return;
             const resposta = await requisicao(`${api}/${encodeURIComponent(defesa.id_defesa)}/situacao`, enviar('PATCH', { ativa: ativar }));
@@ -403,12 +413,82 @@
         }
     }
 
+    function abrirParecerDefesa(defesa) {
+        if (defesa.ativa === false) {
+            escrever('mensagem', 'Ative a defesa antes de registrar o julgamento.', true);
+            $('mensagem').focus();
+            return;
+        }
+        if (julgado(defesa.auto) || encerrado(defesa.auto)) {
+            escrever('mensagem', 'Não é possível julgar um auto encerrado ou já julgado.', true);
+            $('mensagem').focus();
+            return;
+        }
+        if (!emAnalise(defesa.auto)) {
+            escrever('mensagem', 'O julgamento só pode ser registrado com a defesa apresentada.', true);
+            $('mensagem').focus();
+            return;
+        }
+        defesaEmParecer = defesa;
+        $('parecer-defesa-identificacao').textContent =
+            `Defesa ${defesa.id_defesa} - Auto ${defesa.auto?.numero_auto || defesa.id_auto}`;
+        $('parecer-defesa-status').value =
+            defesa.status_defesa_enum === 'Deferida' || defesa.status_defesa_enum === 'Indeferida'
+                ? defesa.status_defesa_enum
+                : '';
+        $('parecer-defesa-justificativa').value = '';
+        escrever('parecer-defesa-erro', '');
+        $('parecer-defesa-modal').showModal();
+        $('parecer-defesa-status').focus();
+    }
+
+    $('dados-parecer-defesa').addEventListener('submit', async evento => {
+        evento.preventDefault();
+        const status = $('parecer-defesa-status').value;
+        const justificativa = $('parecer-defesa-justificativa').value.trim();
+        if (!status) {
+            escrever('parecer-defesa-erro', 'Selecione Deferida ou Indeferida.', true);
+            $('parecer-defesa-status').focus();
+            return;
+        }
+        if (!justificativa) {
+            escrever('parecer-defesa-erro', 'Informe a justificativa do julgamento.', true);
+            $('parecer-defesa-justificativa').focus();
+            return;
+        }
+        if (!defesaEmParecer || alterandoParecerDefesa) return;
+        alterandoParecerDefesa = true;
+        const botao = $('dados-parecer-defesa').querySelector('[type="submit"]');
+        botao.disabled = true;
+        $('parecer-defesa-cancelar').disabled = true;
+        escrever('parecer-defesa-erro', '');
+        try {
+            const resposta = await requisicao(
+                `${api}/${encodeURIComponent(defesaEmParecer.id_defesa)}/parecer`,
+                enviar('PATCH', { status_defesa_enum: status, justificativa })
+            );
+            $('parecer-defesa-modal').close();
+            escrever('mensagem', resposta.mensagem);
+            await listar(pagina, true);
+            $('mensagem').focus();
+        } catch (erro) {
+            escrever('parecer-defesa-erro', erro.message, true);
+        } finally {
+            alterandoParecerDefesa = false;
+            botao.disabled = false;
+            $('parecer-defesa-cancelar').disabled = false;
+        }
+    });
+
+    $('parecer-defesa-cancelar').addEventListener('click', () => $('parecer-defesa-modal').close());
+    $('consultar-fechar').addEventListener('click', () => $('consultar-modal').close());
+
     function bloqueioEdicao(defesa) {
         if (julgado(defesa.auto)) return 'A defesa está bloqueada porque o auto já tem parecer ou foi julgado.';
         if (encerrado(defesa.auto)) return 'A defesa está bloqueada porque o auto foi encerrado ou arquivado.';
         if (defesa.ativa === false) return 'Ative a defesa antes de editar.';
         if (!emAnalise(defesa.auto)) {
-            return 'A edição fica disponível quando o auto está Em Análise.';
+            return 'A edição fica disponível enquanto a defesa estiver apresentada.';
         }
         return '';
     }
@@ -439,6 +519,38 @@
         }
     }
 
+    async function abrirConsulta(defesa, botao) {
+        botao.disabled = true;
+        try {
+            const { dados } = await requisicao(`${api}/${encodeURIComponent(defesa.id_defesa)}`);
+            const atual = { ...defesa, ...dados, auto: { ...defesa.auto, ...dados.auto } };
+            const pessoa = atual.auto?.contribuinte;
+            $('consultar-titulo').textContent = `Defesa ${atual.id_defesa}`;
+            $('consultar-auto').textContent =
+                `Vinculada ao auto ${atual.auto?.numero_auto || atual.id_auto}`;
+            const detalhes = [
+                ['Contribuinte', pessoa?.nome || 'Não informado'],
+                ['CPF/CNPJ', pessoa?.cpf || pessoa?.cnpj || '—'],
+                ['Data do protocolo', data(atual.data_envio)],
+                ['Prazo de defesa', data(atual.auto?.prazo_defesa_ate)],
+                ['Status do auto', situacaoAuto(atual.auto)],
+                ['Situação da defesa', situacaoDefesa(atual)],
+                ['Fora do prazo', atual.fora_prazo ? 'Sim' : 'Não'],
+                ['Observações', atual.observacoes || 'Nenhuma observação'],
+                ['Documento', atual.documento_nome || 'Não informado']
+            ];
+            $('consultar-detalhes').innerHTML = detalhes.map(([rotulo, valor]) =>
+                `<div><dt>${escapar(rotulo)}</dt><dd>${escapar(valor)}</dd></div>`
+            ).join('');
+            $('consultar-modal').showModal();
+        } catch (erro) {
+            escrever('mensagem', erro.message, true);
+            $('mensagem').focus();
+        } finally {
+            botao.disabled = false;
+        }
+    }
+
     function renderDefesas(defesas, mensagem) {
         if (!defesas.length) return vazio($('resultados'), mensagem || 'Nenhuma defesa encontrada.');
         $('resultados').innerHTML = tabela(['Defesa / Auto', 'Contribuinte', 'Protocolo', 'Documento', 'Situação da defesa / auto', 'Ações'], defesas.map((defesa, indice) => {
@@ -447,17 +559,21 @@
             const bloqueada = julgado(auto) || encerrado(auto);
             const motivo = bloqueioEdicao(defesa);
             const podeMudar = administrador && !bloqueada && (emAnalise(auto) || (inativa && aguardaDefesa(auto)));
-            const rotulo = inativa ? 'Inativa' : defesa.fora_prazo ? 'Ativa · fora do prazo' : 'Ativa';
+            const podeParecer = ['ANALISTA', 'ADMINISTRADOR'].includes(perfil)
+                && !bloqueada && !inativa && emAnalise(auto);
+            const somenteConsulta = !['ANALISTA', 'ADMINISTRADOR'].includes(perfil);
+            const rotulo = situacaoDefesa(defesa);
             return `<tr>
-                <td>${acao(escapar(defesa.id_defesa), indice, 'editar', 'defesa-link')}<small>${escapar(auto?.numero_auto || defesa.id_auto)}</small></td>
+                <td>${acao(escapar(defesa.id_defesa), indice, somenteConsulta ? 'consultar' : 'editar', 'defesa-link')}<small>${escapar(auto?.numero_auto || defesa.id_auto)}</small></td>
                 <td>${contribuinte(auto)}</td><td>${data(defesa.data_envio)}</td><td>${documento(defesa)}</td>
                 <td><div class="defesa-situacoes">
-                    <span class="defesa-tag ${inativa ? 'neutra' : defesa.fora_prazo ? 'aviso' : ''}">${escapar(rotulo)}</span>
+                    <span class="defesa-tag ${inativa ? 'neutra' : defesa.status_defesa_enum === 'Indeferida' ? 'erro' : defesa.status_defesa_enum === 'Deferida' ? 'aviso' : ''}">${escapar(rotulo)}</span>
                     <small>Auto: ${escapar(situacaoAuto(auto))}</small>
                 </div></td>
                 <td><div class="defesa-acoes">
-                    ${!motivo ? acao('Editar', indice, 'editar', 'discreto') : ''}
+                    ${somenteConsulta ? acao('Consultar', indice, 'consultar', 'discreto') : (!motivo ? acao('Editar', indice, 'editar', 'discreto') : '')}
                     ${podeMudar ? acao(inativa ? 'Ativar' : 'Inativar', indice, 'situacao', inativa ? 'discreto' : 'inativar') : ''}
+                    ${podeParecer ? acao(defesa.status_defesa_enum === 'Deferida' || defesa.status_defesa_enum === 'Indeferida' ? 'Alterar parecer' : 'Parecer', indice, 'parecer', 'principal') : ''}
                     </div>
                 ${motivo ? `<small>${escapar(motivo)}</small>` : ''}</td></tr>`;
         }));
@@ -466,6 +582,8 @@
             botao.addEventListener('click', () => {
                 if (formulario.querySelector('[type="submit"]').disabled) return;
                 if (botao.dataset.acao === 'editar') abrirEdicao(defesa, botao);
+                else if (botao.dataset.acao === 'consultar') abrirConsulta(defesa, botao);
+                else if (botao.dataset.acao === 'parecer') abrirParecerDefesa(defesa);
                 else mudarSituacao(defesa, botao);
             });
         });
@@ -517,6 +635,7 @@
     requisicao('/api/verificar-sessao').then(sessao => {
         if (!sessao.logado) return location.assign('/');
         const nome = sessao.usuario?.login || 'Usuário';
+        perfil = sessao.usuario?.perfil || '';
         administrador = sessao.usuario?.perfil === 'ADMINISTRADOR';
         $('usuario').textContent = nome;
         $('perfil').textContent = administrador ? 'Administrador' : 'Analista';

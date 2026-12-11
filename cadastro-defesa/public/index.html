@@ -146,6 +146,41 @@
                     </header>
                     <div id="editar-contribuinte" class="defesa-edicao-contribuinte"></div>
                 </dialog>
+                <dialog id="consultar-modal" class="defesa-edicao-modal" aria-labelledby="consultar-titulo">
+                    <header class="defesa-edicao-cabecalho">
+                        <p class="defesa-contexto">Consultar Defesa</p>
+                        <h3 id="consultar-titulo"></h3>
+                        <p id="consultar-auto"></p>
+                        <button type="button" id="consultar-fechar" class="defesa-btn" aria-label="Fechar consulta">×</button>
+                    </header>
+                    <dl id="consultar-detalhes" class="defesa-consulta-detalhes"></dl>
+                </dialog>
+                <dialog id="parecer-defesa-modal" class="defesa-parecer-modal" aria-labelledby="parecer-defesa-titulo">
+                    <form id="dados-parecer-defesa">
+                        <header class="defesa-edicao-cabecalho">
+                            <p class="defesa-contexto">Parecer da Defesa</p>
+                            <h3 id="parecer-defesa-titulo">Registrar julgamento</h3>
+                            <p id="parecer-defesa-identificacao"></p>
+                        </header>
+                        <div class="defesa-parecer-corpo">
+                            <label for="parecer-defesa-status">Situação da defesa *
+                                <select id="parecer-defesa-status" required>
+                                    <option value="">Selecione a decisão</option>
+                                    <option value="Deferida">Deferida</option>
+                                    <option value="Indeferida">Indeferida</option>
+                                </select>
+                            </label>
+                            <label for="parecer-defesa-justificativa">Justificativa *
+                                <textarea id="parecer-defesa-justificativa" maxlength="10000" rows="5" required placeholder="Informe o motivo da decisão sobre a defesa"></textarea>
+                            </label>
+                            <p id="parecer-defesa-erro" class="defesa-mensagem erro" role="alert" hidden></p>
+                        </div>
+                        <div class="defesa-rodape">
+                            <button class="defesa-btn" id="parecer-defesa-cancelar" type="button">Cancelar</button>
+                            <button class="defesa-btn principal" type="submit">Confirmar julgamento</button>
+                        </div>
+                    </form>
+                </dialog>
             </main>
         </div>
     </div>

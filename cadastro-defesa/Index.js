@@ -9,7 +9,7 @@ module.exports = function criarRotasDefesa(supabase, protegerPerfil) {
         if (req.session.usuarioLogado) return next();
         return res.status(401).json({ sucesso: false, mensagem: 'Autenticação obrigatória.' });
     });
-    router.use(protegerPerfil('ANALISTA', 'ADMINISTRADOR'));
+    router.use(protegerPerfil('ANALISTA', 'COORDENADOR', 'ADMINISTRADOR'));
     router.use((req, res, next) => {
         res.set('Cache-Control', 'no-store');
         next();
@@ -72,7 +72,11 @@ module.exports = function criarRotasDefesa(supabase, protegerPerfil) {
         await defesas.gravar(ativa ? 'ativar' : 'inativar', req.params.id, null, req.session.usuario);
         res.json({ sucesso: true, mensagem: ativa ? 'Defesa ativada com sucesso!' : 'Defesa inativada com sucesso!' });
     });
-
+    router.patch('/:id/parecer', protegerPerfil('ANALISTA', 'ADMINISTRADOR'), json, async (req, res) => {
+        const status = String(req.body?.status_defesa_enum || '').trim();
+        const dados = await defesas.parecer(req.params.id, status, req.body?.justificativa);
+        res.json({ sucesso: true, dados, mensagem: `Parecer da defesa registrado como ${status}.` });
+    });
     router.use((erro, req, res, next) => {
         if (res.headersSent) return next(erro);
         if (erro.status === 400 || erro.status === 404 || erro.status === 409) {
