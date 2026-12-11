@@ -81,6 +81,15 @@
 #upload-defesa input:focus-visible + .defesa-upload { outline: 2px solid var(--df-accent); outline-offset: 2px; }
 #upload-defesa input[aria-invalid="true"] + .defesa-upload { border-color: #b42318; }
 .defesa-situacoes { display: grid; gap: 5px; justify-items: start; }
+.defesa-consulta-detalhes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 20px 20px; }
+.defesa-consulta-detalhes div { padding: 11px; border: 1px solid var(--df-line); border-radius: 6px; background: #f8faff; }
+.defesa-consulta-detalhes dt { color: var(--df-muted); font-size: .75rem; }
+.defesa-consulta-detalhes dd { margin: 5px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 550px) { .defesa-consulta-detalhes { grid-template-columns: 1fr; } }
+.defesa-parecer-modal { width: min(440px, calc(100% - 32px)); margin: auto; padding: 0; border: 1px solid var(--df-line); border-radius: 8px; background: #fff; color: var(--df-ink); box-shadow: 0 24px 72px #14213a44; }
+.defesa-parecer-modal::backdrop { background: #18203999; backdrop-filter: blur(2px); }
+.defesa-parecer-corpo { display: grid; gap: 12px; padding: 20px; }
+.defesa-parecer-corpo select { display: block; width: 100%; min-height: 42px; margin-top: 6px; border: 1px solid #bac8dc; border-radius: 6px; padding: 9px 10px; font: inherit; }
 @media (max-width: 550px) { .defesa-protocolo { grid-template-columns: 1fr; } }
 .defesa-btn.defesa-link { display: inline; min-height: 0; padding: 0; border: 0; color: #4030ba; background: transparent; text-align: left; text-decoration: underline; text-underline-offset: 3px; white-space: normal; overflow-wrap: anywhere; }
 .defesa-auto-selecionado { scroll-margin-top: 16px; }

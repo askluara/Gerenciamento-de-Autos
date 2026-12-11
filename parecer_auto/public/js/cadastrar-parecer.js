@@ -13,18 +13,37 @@
         return ['encerrado com multa', 'multa emitida', 'arquivado'].includes(situacao);
     }
 
+    function formatarData(valor) {
+        if (!valor) return '-';
+        const data = String(valor).slice(0, 10);
+        return /^\d{4}-\d{2}-\d{2}$/.test(data)
+            ? data.split('-').reverse().join('/')
+            : '-';
+    }
+
+    function situacaoDefesa(auto) {
+        if (!auto?.defesa) return 'Não apresentada';
+        if (auto.defesa.ativa === false) return 'Inativa';
+        if (String(auto.status_processo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'defesa apresentada'
+            && String(auto.defesa.status || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'aguardando defesa') {
+            return 'Em Análise';
+        }
+        return auto.defesa.status || 'Defesa ativa';
+    }
+
     function configurarDecisao(auto) {
         const select = document.getElementById('decisao');
         if (!select) return;
-        select.disabled = false;
 
         if (auto?.parecer_decisao) {
             select.value = auto.parecer_decisao;
+            select.disabled = true;
             Array.from(select.options).forEach(option => {
                 option.disabled = Boolean(option.value) && option.value !== auto.parecer_decisao;
             });
         } else {
             select.value = '';
+            select.disabled = false;
             Array.from(select.options).forEach(option => { option.disabled = false; });
         }
 
@@ -43,6 +62,16 @@
         document.getElementById('resumo-contribuinte').value = auto.nome_contribuinte || 'Não informado';
         document.getElementById('resumo-documento').value = auto.cpf || auto.cnpj || 'Não informado';
         document.getElementById('resumo-infracao').value = auto.descricao_infracao || auto.tipo_infracao || 'Não informada';
+        document.getElementById('resumo-data-auto').value = formatarData(auto.data_auto);
+        document.getElementById('resumo-local').value = auto.local_ocorrencia || auto.local || 'Não informado';
+        document.getElementById('resumo-base-legal').value = auto.base_legal || 'Não informada';
+        document.getElementById('resumo-status-auto').value = auto.status_processo || 'Não informado';
+        document.getElementById('resumo-defesa').value = situacaoDefesa(auto);
+        document.getElementById('resumo-prazo-defesa').value = formatarData(auto.prazo_defesa_ate);
+        document.getElementById('resumo-decisaoesperada').value = auto.parecer_decisao || 'Não informada';
+        document.getElementById('resumo-motivo').value = auto.parecer_motivo || 'Este auto está elegível para parecer.';
+        document.getElementById('resumo-observacoes-defesa').value = auto.defesa?.observacoes || 'Nenhuma observação registrada.';
+        document.getElementById('resumo-documento-defesa').value = auto.defesa?.documento_nome || 'Documento não informado.';
         resumo.hidden = false;
         form.dataset.autoId = auto.id_auto;
         configurarDecisao(auto);
@@ -58,20 +87,34 @@
     async function renderizarListaCadastro(lista) {
         const tbody = document.getElementById('lista-autos-cadastro');
         const pareceres = await fetch('/api/pareceres', { credentials: 'include' }).then(resposta => resposta.ok ? resposta.json() : []);
-        const listaElegivel = (lista || []).filter(auto =>
-            !encerrado(auto)
-            && !possuiParecer(auto.id_auto, pareceres)
-            && auto.parecer_elegivel
+        const registros = (lista || []).filter(auto =>
+            !possuiParecer(auto.id_auto, pareceres)
+            && !encerrado(auto)
         );
-        document.getElementById('cadastro-autos-contador').textContent = `${listaElegivel.length} ${listaElegivel.length === 1 ? 'auto encontrado' : 'autos encontrados'}.`;
-        if (!listaElegivel.length) {
-            tbody.innerHTML = '<tr><td class="parecer-empty" colspan="6">Nenhum auto disponível para cadastro de parecer.</td></tr>';
+        document.getElementById('cadastro-autos-contador').textContent = `${registros.length} ${registros.length === 1 ? 'auto encontrado' : 'autos encontrados'}.`;
+        if (!registros.length) {
+            tbody.innerHTML = '<tr><td class="parecer-empty" colspan="8">Nenhum auto encontrado para consulta de parecer.</td></tr>';
             return;
         }
 
-        tbody.innerHTML = listaElegivel.map(auto => {
+        tbody.innerHTML = registros.map(auto => {
             const data = auto.data_auto ? new Date(auto.data_auto + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
-            return `<tr data-auto-id="${auto.id_auto}" tabindex="0"><td class="parecer-table-code">${auto.numero_auto || auto.id_auto || '-'}</td><td>${auto.nome_contribuinte || '-'}</td><td>${auto.tipo_infracao || auto.descricao_infracao || '-'}</td><td>${auto.status_processo || '-'}</td><td>${auto.parecer_observacao || '-'}</td><td>${data}</td></tr>`;
+            const defesa = situacaoDefesa(auto);
+            const prazo = formatarData(auto.prazo_defesa_ate);
+            const decisao = auto.parecer_decisao || '-';
+            const defesaApresentada = auto.defesa
+                ? `${defesa}${auto.defesa.data_envio ? `<small>Protocolo: ${formatarData(auto.defesa.data_envio)}</small>` : ''}`
+                : 'Não apresentada';
+            return `<tr data-auto-id="${auto.id_auto}" tabindex="0">
+                <td class="parecer-table-code">${auto.numero_auto || auto.id_auto || '-'}</td>
+                <td>${auto.nome_contribuinte || '-'}</td>
+                <td>${auto.tipo_infracao || auto.descricao_infracao || '-'}</td>
+                <td>${auto.status_processo || '-'}</td>
+                <td>${defesaApresentada}</td>
+                <td>${prazo}</td>
+                <td>${decisao}</td>
+                <td>${data}</td>
+            </tr>`;
         }).join('');
     }
 

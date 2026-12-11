@@ -15,6 +15,7 @@ function dataValida(valor) {
     return Number.isFinite(data.getTime()) && data.toISOString().slice(0, 10) === valor;
 }
 
+
 function textoOpcional(valor, campo, limite) {
     if (valor === undefined || valor === null) return null;
     if (typeof valor !== 'string' || valor.length > limite || valor.includes('\0')) {
@@ -152,7 +153,89 @@ class DefesaService {
 
         const ator = usuario.matricula_admin ?? usuario.matricula_analista
             ?? usuario.matricula_coordenador ?? usuario.matricula_fiscal ?? usuario.login;
-        return this.executar('gd_gravar', { p_acao: acao, p_id: id, p_dados: dados, p_ator: String(ator ?? '') });
+        return this.executar('gd_gravar', { p_acao: acao, p_id: id, p_dados: dados, p_ator: String(ator ?? '') })
+            .then(async resultado => {
+                if (acao === 'cadastrar' && resultado?.id_defesa) {
+                    const { error } = await this.supabase
+                        .from('defesa')
+                        .update({ status_defesa_enum: 'Em Análise' })
+                        .eq('id_defesa', resultado.id_defesa)
+                        .eq('ativa', true);
+                    if (error) throw error;
+                }
+                if (acao === 'ativar' && id) {
+                    const { error } = await this.supabase
+                        .from('defesa')
+                        .update({ status_defesa_enum: 'Em Análise' })
+                        .eq('id_defesa', id)
+                        .eq('ativa', true);
+                    if (error) throw error;
+                }
+                if (acao === 'inativar' && id) {
+                    const { error } = await this.supabase
+                        .from('defesa')
+                        .update({ status_defesa_enum: 'Aguardando Defesa' })
+                        .eq('id_defesa', id)
+                        .eq('ativa', false);
+                    if (error) throw error;
+                }
+                return resultado;
+            });
+    }
+
+    async parecer(id, status, justificativa) {
+        if (!['Deferida', 'Indeferida'].includes(status)) {
+            throw erroValidacao('Informe um parecer válido: Deferida ou Indeferida.');
+        }
+        const motivo = textoOpcional(justificativa, 'justificativa', 10000);
+        if (!motivo) throw erroValidacao('Informe a justificativa do julgamento.');
+
+        const { data: defesa, error } = await this.supabase
+            .from('defesa')
+            .select('id_defesa,ativa,fk_auto_infracao_id_auto,status_defesa_enum,observacoes')
+            .eq('id_defesa', id)
+            .maybeSingle();
+        if (error) throw error;
+        if (!defesa) throw Object.assign(new Error('Defesa não encontrada.'), { status: 404 });
+        if (defesa.ativa === false) {
+            throw Object.assign(new Error('Ative a defesa antes de registrar o julgamento.'), { status: 409 });
+        }
+
+        const { data: parecerExistente, error: erroParecer } = await this.supabase
+            .from('parecer')
+            .select('id_parecer')
+            .eq('fk_auto_infracao_id_auto', defesa.fk_auto_infracao_id_auto)
+            .limit(1)
+            .maybeSingle();
+        if (erroParecer) throw erroParecer;
+        if (parecerExistente) {
+            throw Object.assign(new Error('Este auto já possui parecer cadastrado.'), { status: 409 });
+        }
+
+        const { data: auto, error: erroAuto } = await this.supabase
+            .from('auto_infracao')
+            .select('status_processo')
+            .eq('id_auto', defesa.fk_auto_infracao_id_auto)
+            .maybeSingle();
+        if (erroAuto) throw erroAuto;
+        const situacao = String(auto?.status_processo || '').normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+        if (!['defesa apresentada', 'em analise'].includes(situacao)) {
+            throw Object.assign(new Error('O julgamento só pode ser registrado com a defesa apresentada.'), { status: 409 });
+        }
+
+        const observacoesAtuais = String(defesa.observacoes || '').trim();
+        const novasObservacoes = `${observacoesAtuais}${observacoesAtuais ? '\n\n' : ''}Parecer da defesa: ${motivo}`.trim();
+        const { data: atualizada, error: erroAtualizar } = await this.supabase
+            .from('defesa')
+            .update({ status_defesa_enum: status, observacoes: novasObservacoes })
+            .eq('id_defesa', id)
+            .eq('ativa', true)
+            .select('id_defesa,status_defesa_enum,observacoes')
+            .maybeSingle();
+        if (erroAtualizar) throw erroAtualizar;
+        if (!atualizada) throw Object.assign(new Error('Não foi possível registrar o julgamento.'), { status: 409 });
+        return atualizada;
     }
 }
 
