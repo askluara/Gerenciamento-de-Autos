@@ -21,11 +21,17 @@
         document.getElementById('edit-contribuinte').value = parecer.contribuinte || 'Não informado';
         document.getElementById('edit-documento').value = parecer.documento || 'Não informado';
         document.getElementById('edit-data').value = parecer.data ? new Date(parecer.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
-        const decisao = parecer.decisao === 'Improcedente' ? 'Improcedente' : 'Procedente';
+        const cancelado = parecer.decisao === 'Cancelado';
+        const podeEditar = ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil);
+        const decisao = ['Procedente', 'Improcedente'].includes(parecer.decisao) ? parecer.decisao : '';
+        document.getElementById('aviso-reemissao').hidden = !cancelado || !podeEditar;
+        const acaoGravar = document.getElementById('acao-gravar-parecer');
+        if (acaoGravar) acaoGravar.textContent = cancelado ? 'Reemitir parecer' : 'Gravar';
         document.getElementById('edit-decisao').value = decisao;
         const fundamentacao = limparObservacaoCancelamento(parecer.observacao);
         document.getElementById('edit-fundamentacao').value = fundamentacao;
         form.dataset.parecerId = parecer.parecer || parecer.id_parecer;
+        form.dataset.cancelado = String(cancelado);
         form.hidden = false;
 
         document.getElementById('view-decisao').value = parecer.decisao || parecer.status_banco || '-';
@@ -110,20 +116,31 @@
             if (window.abrirModal) await window.abrirModal('Informe a fundamentação do parecer.', { titulo: 'Campo obrigatório' });
             return;
         }
-        const confirmacao = window.confirmarModal ? await window.confirmarModal('Confirmar alterações deste parecer?', {titulo:'Confirmar edição'}) : confirm('Confirmar alterações deste parecer?');
-        if (!confirmacao) return;
-        const id = form.dataset.parecerId;
-        const resposta = await fetch(`/api/pareceres/${encodeURIComponent(id)}`, {
-            method: 'PATCH', credentials: 'include', headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({ decisao, observacao: fundamentacao })
-        });
-        const dados = await resposta.json();
-        if (!resposta.ok) {
-            if (window.abrirModal) await window.abrirModal(dados.mensagem || 'Não foi possível gravar.', {titulo:'Erro'});
-            return;
+        const reemitir = form.dataset.cancelado === 'true';
+        const texto = reemitir ? 'Confirma a reemissão do parecer como ' + decisao + '?' : 'Confirmar alterações deste parecer?';
+        const botao = form.querySelector('[type="submit"]');
+        botao.disabled = true;
+        try {
+            const confirmacao = window.confirmarModal ? await window.confirmarModal(texto, {
+                titulo: reemitir ? 'Reemitir parecer' : 'Confirmar edição'
+            }) : confirm(texto);
+            if (!confirmacao) return;
+            const id = form.dataset.parecerId;
+            const resposta = await fetch(`/api/pareceres/${encodeURIComponent(id)}`, {
+                method: 'PATCH', credentials: 'include', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({ decisao, observacao: fundamentacao })
+            });
+            const dados = await resposta.json().catch(() => ({}));
+            if (!resposta.ok) throw new Error(dados.mensagem || 'Não foi possível gravar. Verifique se sua sessão ainda está ativa.');
+            const sucesso = reemitir ? 'Parecer reemitido com sucesso.' : 'Parecer atualizado com sucesso.';
+            if (window.abrirModal) await window.abrirModal(sucesso, { titulo: 'Ação concluída' });
+            location.assign('pesquisar-pareceres.html');
+        } catch (erro) {
+            if (window.abrirModal) await window.abrirModal(erro.message, { titulo: 'Erro' });
+            else mensagem.textContent = erro.message;
+        } finally {
+            botao.disabled = false;
         }
-        if (window.abrirModal) await window.abrirModal('Parecer atualizado com sucesso.', {titulo:'Ação concluída'});
-        location.assign('pesquisar-pareceres.html');
     });
 
     document.getElementById('cancelar-edicao')?.addEventListener('click', () => location.assign('pesquisar-pareceres.html'));

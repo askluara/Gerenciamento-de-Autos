@@ -344,10 +344,10 @@ function mapearStatusParecer(status) {
 }
 
 function formatarStatusParecer(status, observacao = '') {
-    if (String(observacao || '').includes('Cancelamento:')) return 'Cancelado';
     const valor = String(status || '').trim();
     if (valor === 'Procedente' || valor === 'Deferido') return 'Procedente';
     if (valor === 'Improcedente' || valor === 'Indeferido') return 'Improcedente';
+    if (/(?:^|(?:\r?\n){2})Cancelamento:\s*/i.test(String(observacao || '').trim())) return 'Cancelado';
     return 'Aguardando Parecer';
 }
 
