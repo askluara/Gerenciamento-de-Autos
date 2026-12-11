@@ -1996,7 +1996,13 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
                 *,
                 auto_infracao:fk_auto_infracao_id_auto (
                     numero_auto,
-                    contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj)
+                    contribuinte:fk_contribuinte_id_contribuinte (nome, cpf, cnpj),
+                    infracao:infracao!fk_auto_infracao_id_auto (
+                        valor_base,
+                        ufm_minima,
+                        ufm_maxima,
+                        catalogo:fk_catalogo_infracao (ufm_minima, ufm_maxima)
+                    )
                 )
             `)
             .order('data_emissao', { ascending: false });
@@ -2008,12 +2014,43 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
             const contrib = auto?.contribuinte
                 ? (Array.isArray(auto.contribuinte) ? auto.contribuinte[0] : auto.contribuinte)
                 : null;
+            const listaInf = Array.isArray(auto?.infracao)
+                ? auto.infracao
+                : (auto?.infracao ? [auto.infracao] : []);
+
+            let somaMin = 0;
+            let somaMax = 0;
+            let somaBase = 0;
+            let possuiFaixa = false;
+
+            listaInf.forEach(inf => {
+                const cat = inf?.catalogo
+                    ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
+                    : null;
+                const minItem = inf?.ufm_minima ?? cat?.ufm_minima ?? null;
+                const maxItem = inf?.ufm_maxima ?? cat?.ufm_maxima ?? minItem;
+
+                if (minItem !== null && minItem !== undefined) {
+                    possuiFaixa = true;
+                    somaMin += Number(minItem);
+                    somaMax += Number(maxItem ?? minItem);
+                }
+                somaBase += Number(inf?.valor_base ?? minItem ?? 0);
+            });
+
+            const valorNum = Number(m.valor || 0);
+            const ufmsCalculadas = valorNum > 0 && valorNum % VALOR_UFM_REAIS === 0
+                ? valorNum / VALOR_UFM_REAIS
+                : (somaBase > 0 ? somaBase : Number((valorNum / VALOR_UFM_REAIS).toFixed(2)));
 
             return {
                 ...m,
                 numero_auto: auto?.numero_auto || m.fk_auto_infracao_id_auto,
                 contribuinte: contrib?.nome || 'Não informado',
-                documento: contrib?.cpf || contrib?.cnpj || 'N/A'
+                documento: contrib?.cpf || contrib?.cnpj || 'N/A',
+                ufms: ufmsCalculadas,
+                ufm_minima: possuiFaixa ? somaMin : null,
+                ufm_maxima: possuiFaixa ? somaMax : null
             };
         });
 
@@ -2027,15 +2064,16 @@ app.get('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), 
 
 app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
     try {
-        const { fk_auto_infracao_id_auto, valor, ufms, data_vencimento } = req.body;
-        if (!fk_auto_infracao_id_auto || valor === undefined || valor === null || valor === '') {
-            return res.status(400).json({ mensagem: 'Informe o auto de infração e o valor da multa.' });
+        const { fk_auto_infracao_id_auto, ufms, data_vencimento } = req.body;
+        if (!fk_auto_infracao_id_auto || ufms === undefined || ufms === null || ufms === '') {
+            return res.status(400).json({ mensagem: 'Informe o auto de infração e a quantidade de UFMs.' });
         }
 
-        const valorMulta = Number(valor);
-        if (!Number.isFinite(valorMulta) || valorMulta <= 0) {
-            return res.status(400).json({ mensagem: 'Informe um valor válido para a multa.' });
+        const ufmsInformadas = Number(ufms);
+        if (!Number.isInteger(ufmsInformadas) || ufmsInformadas < 1) {
+            return res.status(400).json({ mensagem: 'A quantidade de UFMs deve ser um número inteiro maior ou igual a 1.' });
         }
+
         if (!data_vencimento || !/^\d{4}-\d{2}-\d{2}$/.test(data_vencimento)) {
             return res.status(400).json({ mensagem: 'Informe uma data de vencimento válida.' });
         }
@@ -2083,13 +2121,10 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
             }
         });
 
-        if (possuiFaixa && ufms !== undefined && ufms !== null && ufms !== '') {
-            const ufmsInformadas = Number(ufms);
-            if (!Number.isInteger(ufmsInformadas) || ufmsInformadas < somaMin || ufmsInformadas > somaMax) {
-                return res.status(400).json({
-                    mensagem: `A quantidade de UFMs deve ser um número inteiro entre ${somaMin} e ${somaMax}.`
-                });
-            }
+        if (possuiFaixa && (ufmsInformadas < somaMin || ufmsInformadas > somaMax)) {
+            return res.status(400).json({
+                mensagem: `A quantidade de UFMs deve ser um número inteiro entre ${somaMin} e ${somaMax}.`
+            });
         }
 
         const { data: multaExistente, error: erroMultaExistente } = await supabase
@@ -2114,7 +2149,7 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
         const novaMulta = {
             id_multa: novoId,
             fk_auto_infracao_id_auto,
-            valor: valorMulta,
+            valor: ufmsInformadas * VALOR_UFM_REAIS,
             data_emissao: hoje,
             data_vencimento,
             status: 'Emitida',
@@ -2124,10 +2159,10 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
         const { data, error } = await supabase.from('multa').insert([novaMulta]).select().single();
         if (error) throw error;
 
-        if (listaInf.length === 1 && ufms !== undefined && ufms !== null && ufms !== '') {
+        if (listaInf.length === 1) {
             await supabase
                 .from('infracao')
-                .update({ valor_base: Number(ufms) })
+                .update({ valor_base: ufmsInformadas })
                 .eq('id_infracao', listaInf[0].id_infracao);
         }
 
@@ -2150,16 +2185,81 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
 app.patch('/api/multas/:id', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'), async (req, res) => {
     try {
         const idMulta = req.params.id;
-        const { valor, data_vencimento, status, motivo_cancelamento } = req.body;
+        const { ufms, data_vencimento, status, motivo_cancelamento } = req.body;
+
+        const { data: multaAtual, error: erroBusca } = await supabase
+            .from('multa')
+            .select(`
+                id_multa,
+                status,
+                fk_auto_infracao_id_auto,
+                auto_infracao:fk_auto_infracao_id_auto (
+                    infracao:infracao!fk_auto_infracao_id_auto (
+                        id_infracao,
+                        ufm_minima,
+                        ufm_maxima,
+                        catalogo:fk_catalogo_infracao (ufm_minima, ufm_maxima)
+                    )
+                )
+            `)
+            .eq('id_multa', idMulta)
+            .maybeSingle();
+
+        if (erroBusca) throw erroBusca;
+        if (!multaAtual) {
+            return res.status(404).json({ mensagem: 'Multa não encontrada.' });
+        }
+
+        if ((multaAtual.status || 'Emitida') !== 'Emitida') {
+            return res.status(409).json({
+                mensagem: `Não é possível alterar uma multa com status "${multaAtual.status}".`
+            });
+        }
+
+        const auto = Array.isArray(multaAtual.auto_infracao) ? multaAtual.auto_infracao[0] : multaAtual.auto_infracao;
+        const listaInf = Array.isArray(auto?.infracao)
+            ? auto.infracao
+            : (auto?.infracao ? [auto.infracao] : []);
+
+        let somaMin = 0;
+        let somaMax = 0;
+        let possuiFaixa = false;
+
+        listaInf.forEach(inf => {
+            const cat = inf?.catalogo
+                ? (Array.isArray(inf.catalogo) ? inf.catalogo[0] : inf.catalogo)
+                : null;
+            const minItem = inf?.ufm_minima ?? cat?.ufm_minima ?? null;
+            const maxItem = inf?.ufm_maxima ?? cat?.ufm_maxima ?? minItem;
+            if (minItem !== null && minItem !== undefined) {
+                possuiFaixa = true;
+                somaMin += Number(minItem);
+                somaMax += Number(maxItem ?? minItem);
+            }
+        });
 
         const atualizacao = {};
-        if (valor !== undefined) {
-            const valorMulta = Number(valor);
-            if (!Number.isFinite(valorMulta) || valorMulta <= 0) {
-                return res.status(400).json({ mensagem: 'Informe um valor válido para a multa.' });
+
+        if (ufms !== undefined && ufms !== null && ufms !== '') {
+            const ufmsInformadas = Number(ufms);
+            if (!Number.isInteger(ufmsInformadas) || ufmsInformadas < 1) {
+                return res.status(400).json({ mensagem: 'A quantidade de UFMs deve ser um número inteiro maior ou igual a 1.' });
             }
-            atualizacao.valor = valorMulta;
+            if (possuiFaixa && (ufmsInformadas < somaMin || ufmsInformadas > somaMax)) {
+                return res.status(400).json({
+                    mensagem: `A quantidade de UFMs deve ser um número inteiro entre ${somaMin} e ${somaMax}.`
+                });
+            }
+            atualizacao.valor = ufmsInformadas * VALOR_UFM_REAIS;
+
+            if (listaInf.length === 1) {
+                await supabase
+                    .from('infracao')
+                    .update({ valor_base: ufmsInformadas })
+                    .eq('id_infracao', listaInf[0].id_infracao);
+            }
         }
+
         if (data_vencimento !== undefined) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(data_vencimento)) {
                 return res.status(400).json({ mensagem: 'Informe uma data de vencimento válida.' });
@@ -2167,8 +2267,8 @@ app.patch('/api/multas/:id', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRAD
             atualizacao.data_vencimento = data_vencimento;
         }
         if (status !== undefined) {
-            if (!['Emitida', 'Paga', 'Cancelada'].includes(status)) {
-                return res.status(400).json({ mensagem: 'Status da multa inválido.' });
+            if (!['Paga', 'Cancelada'].includes(status)) {
+                return res.status(400).json({ mensagem: 'Transição de status inválida.' });
             }
             atualizacao.status = status;
         }
