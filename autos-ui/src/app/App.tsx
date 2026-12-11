@@ -1169,7 +1169,7 @@ const podeGerenciarAuto = (auto: Auto) =>
               </Field>
               <section className="border border-border bg-card">
   <h3 className="border-b border-border p-4 font-bold">
-    Infrações lavradas
+    04 — Infrações do auto
   </h3>
 
   <div className="space-y-4 p-4">
