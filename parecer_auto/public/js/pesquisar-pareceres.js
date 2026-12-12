@@ -4,7 +4,7 @@
     let perfil = '';
 
     function badge(status) {
-        const classes = {Procedente:'badge-deferido', Improcedente:'badge-indeferido', Cancelado:'badge-cancelado', 'Aguardando Parecer':'parecer-badge-pendente'};
+        const classes = {Procedente:'badge-deferido', Improcedente:'badge-indeferido', Excluído:'badge-cancelado', Cancelado:'badge-cancelado', 'Aguardando Parecer':'parecer-badge-pendente'};
         return `<span class="${classes[status] || 'badge-cancelado'} parecer-badge">${status}</span>`;
     }
 
@@ -25,7 +25,7 @@
             const podeGerir = ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil);
             let acoes = `<a class="fiscal-button" href="editar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-eye"></i> Visualizar</a>`;
             if (podeGerir) {
-                acoes = `<a class="fiscal-button" href="editar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-pen"></i> Editar</a><a class="fiscal-button is-danger" href="cancelar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-ban"></i> Cancelar</a>`;
+                acoes = `<a class="fiscal-button" href="editar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-pen"></i> Editar</a><a class="fiscal-button is-danger" href="excluir-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-trash"></i> Excluir</a>`;
             }
             return `<tr><td class="parecer-table-code">${item.numero_auto || item.id_auto || '-'}</td><td class="parecer-table-code">${id}</td><td class="parecer-contribuinte"><strong>${item.contribuinte || '-'}</strong><span>${item.documento || '-'}</span></td><td>${badge(item.decisao || item.status_banco)}</td><td>${formatarData(item.data)}</td><td><div class="parecer-actions">${acoes}</div></td></tr>`;
         }).join('');
@@ -86,7 +86,10 @@
         render(dados.filter(item =>
             (!auto || String(item.numero_auto || item.id_auto || '').toLowerCase().includes(auto)) &&
             (!documento || String(item.documento || '').replace(/\D/g,'').includes(documento)) &&
-            (!status || (item.decisao || item.status_banco) === status)
+            (!status || (
+                (status === 'Excluído' && ['Excluído', 'Cancelado'].includes(item.decisao)) ||
+                (status !== 'Excluído' && (item.decisao || item.status_banco) === status)
+            ))
         ));
     });
 

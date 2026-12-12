@@ -165,8 +165,11 @@ app.get('/cadastro-parecer/pesquisar-pareceres.html', protegerRota, protegerPerf
 app.get('/cadastro-parecer/editar-parecer.html', protegerRota, protegerPerfil('FISCAL', 'COORDENADOR', 'ADMINISTRADOR'), (req, res) => {
     return res.sendFile(path.join(publicPareceresHtml, 'editar-parecer.html'));
 });
+app.get('/cadastro-parecer/excluir-parecer.html', protegerRota, protegerPerfil('ADMINISTRADOR', 'COORDENADOR'), (req, res) => {
+    return res.sendFile(path.join(publicPareceresHtml, 'excluir-parecer.html'));
+});
 app.get('/cadastro-parecer/cancelar-parecer.html', protegerRota, protegerPerfil('ADMINISTRADOR', 'COORDENADOR'), (req, res) => {
-    return res.sendFile(path.join(publicPareceresHtml, 'cancelar-parecer.html'));
+    return res.redirect(302, '/cadastro-parecer/excluir-parecer.html');
 });
 app.use('/parecer_auto/css', express.static(path.join(publicPareceres, 'css')));
 app.use('/parecer_auto/js', express.static(path.join(publicPareceres, 'js')));
@@ -335,7 +338,7 @@ function mapearStatusParecer(status) {
 }
 
 function formatarStatusParecer(status, observacao = '') {
-    if (String(observacao || '').includes('Cancelamento:')) return 'Cancelado';
+    if (String(observacao || '').includes('Cancelamento:')) return 'Excluído';
     const valor = String(status || '').trim();
     if (valor === 'Procedente' || valor === 'Deferido') return 'Procedente';
     if (valor === 'Improcedente' || valor === 'Indeferido') return 'Improcedente';
@@ -496,11 +499,11 @@ app.patch('/api/pareceres/:id', protegerRota, protegerPerfil('ADMINISTRADOR', 'C
     }
 });
 
-app.patch('/api/pareceres/:id/cancelar', protegerRota, protegerPerfil('ADMINISTRADOR', 'COORDENADOR'), async (req, res) => {
+app.patch(['/api/pareceres/:id/excluir', '/api/pareceres/:id/cancelar'], protegerRota, protegerPerfil('ADMINISTRADOR', 'COORDENADOR'), async (req, res) => {
     try {
         const id = String(req.params.id).trim();
         const justificativa = String(req.body?.justificativa || '').trim();
-        if (!justificativa) return res.status(400).json({ mensagem: 'A justificativa do cancelamento é obrigatória.' });
+        if (!justificativa) return res.status(400).json({ mensagem: 'A justificativa da exclusão é obrigatória.' });
         const atual = await buscarParecerCompleto(id);
         if (!atual) return res.status(404).json({ mensagem: 'Parecer não encontrado ou não cadastrado no sistema.' });
         const { data: multa, error: erroMulta } = await supabase
@@ -511,7 +514,7 @@ app.patch('/api/pareceres/:id/cancelar', protegerRota, protegerPerfil('ADMINISTR
             .limit(1)
             .maybeSingle();
         if (erroMulta) throw erroMulta;
-        if (multa) return res.status(409).json({ mensagem: 'Não é possível cancelar um parecer que já possui multa emitida.' });
+        if (multa) return res.status(409).json({ mensagem: 'Não é possível excluir um parecer que já possui multa emitida.' });
         const observacaoCancelamento = `${atual.observacao || ''}${atual.observacao ? '\n\n' : ''}Cancelamento: ${justificativa}`.trim();
         const { data, error } = await supabase.from('parecer').update({ status: 'Aguardando Parecer', observacao: observacaoCancelamento }).eq('id_parecer', id).select('id_parecer').maybeSingle();
         if (error) throw error;
@@ -521,10 +524,10 @@ app.patch('/api/pareceres/:id/cancelar', protegerRota, protegerPerfil('ADMINISTR
             .update({ status_defesa_enum: 'Em Análise' })
             .eq('fk_auto_infracao_id_auto', atual.id_auto)
             .eq('ativa', true);
-        return res.json({ mensagem: 'Parecer cancelado e auto retornou para aguardando parecer.', parecer: await buscarParecerCompleto(id) });
+        return res.json({ mensagem: 'Parecer excluído e auto retornou para aguardando parecer.', parecer: await buscarParecerCompleto(id) });
     } catch (error) {
-        console.error('Erro ao cancelar parecer:', error);
-        return res.status(400).json({ mensagem: error.message || 'Não foi possível cancelar o parecer.' });
+        console.error('Erro ao excluir parecer:', error);
+        return res.status(400).json({ mensagem: error.message || 'Não foi possível excluir o parecer.' });
     }
 });
 
