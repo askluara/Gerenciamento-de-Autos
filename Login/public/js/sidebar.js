@@ -18,7 +18,7 @@
             ['/cadastro-parecer/pesquisar-pareceres.html', 'Pesquisar Parecer do Auto', 'fa-file-lines', 'pesquisar-parecer'],
             ['/cadastro-parecer/cadastrar-parecer.html', 'Cadastrar Parecer do Auto', 'fa-file-circle-plus', 'cadastrar-parecer', ['COORDENADOR', 'ADMINISTRADOR']],
             ['/cadastro-parecer/editar-parecer.html', 'Editar Parecer do Auto', 'fa-pen-to-square', 'editar-parecer', ['COORDENADOR', 'ADMINISTRADOR']],
-            ['/cadastro-parecer/excluir-parecer.html', 'Excluir Parecer do Auto', 'fa-trash', 'excluir-parecer', ['COORDENADOR', 'ADMINISTRADOR']]
+            ['/cadastro-parecer/cancelar-parecer.html', 'Excluir Parecer do Auto', 'fa-trash', 'cancelar-parecer', ['COORDENADOR', 'ADMINISTRADOR']]
         ]],
         ['Gerenciar Defesa', 'defesas', [
             ['/cadastro-defesa/registrar', 'Registrar Defesa', 'fa-file-circle-plus', 'registrar-defesa'],

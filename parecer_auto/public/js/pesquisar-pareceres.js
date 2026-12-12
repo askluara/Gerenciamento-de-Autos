@@ -25,7 +25,7 @@
             const podeGerir = ['COORDENADOR', 'ADMINISTRADOR'].includes(perfil);
             let acoes = `<a class="fiscal-button" href="editar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-eye"></i> Visualizar</a>`;
             if (podeGerir) {
-                acoes = `<a class="fiscal-button" href="editar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-pen"></i> Editar</a><a class="fiscal-button is-danger" href="excluir-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-trash"></i> Excluir</a>`;
+                acoes = `<a class="fiscal-button" href="editar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-pen"></i> Editar</a><a class="fiscal-button is-danger" href="cancelar-parecer.html?parecer=${encodeURIComponent(id)}"><i class="fa-solid fa-trash"></i> Excluir</a>`;
             }
             return `<tr><td class="parecer-table-code">${item.numero_auto || item.id_auto || '-'}</td><td class="parecer-table-code">${id}</td><td class="parecer-contribuinte"><strong>${item.contribuinte || '-'}</strong><span>${item.documento || '-'}</span></td><td>${badge(item.decisao || item.status_banco)}</td><td>${formatarData(item.data)}</td><td><div class="parecer-actions">${acoes}</div></td></tr>`;
         }).join('');

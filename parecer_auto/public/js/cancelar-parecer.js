@@ -1,9 +1,9 @@
 (() => {
-    const formBusca = document.getElementById('form-buscar-exclusao');
-    const painel = document.getElementById('painel-exclusao');
-    const formExclusao = document.getElementById('form-excluir-parecer');
-    const tbody = document.getElementById('lista-excluir-parecer');
-    const mensagem = document.getElementById('mensagem-excluir-parecer');
+    const formBusca = document.getElementById('form-buscar-cancelamento');
+    const painel = document.getElementById('painel-cancelamento');
+    const formCancelamento = document.getElementById('form-cancelar-parecer');
+    const tbody = document.getElementById('lista-cancelar-parecer');
+    const mensagem = document.getElementById('mensagem-cancelar-parecer');
     let pareceres = [];
     let perfil = '';
 
@@ -25,23 +25,23 @@
 
     function preencher(parecer) {
         if (!parecer) return;
-        document.getElementById('excluir-parecer').value = parecer.parecer || parecer.id_parecer;
-        document.getElementById('excluir-auto').value = parecer.numero_auto || parecer.id_auto || '';
-        document.getElementById('excluir-contribuinte').value = parecer.contribuinte || 'Não informado';
-        document.getElementById('excluir-decisao').value = parecer.decisao || parecer.status_banco || '-';
-        formExclusao.dataset.parecerId = parecer.parecer || parecer.id_parecer;
-        formExclusao.dataset.temMulta = 'false';
+        document.getElementById('cancel-parecer').value = parecer.parecer || parecer.id_parecer;
+        document.getElementById('cancel-auto').value = parecer.numero_auto || parecer.id_auto || '';
+        document.getElementById('cancel-contribuinte').value = parecer.contribuinte || 'Não informado';
+        document.getElementById('cancel-decisao').value = parecer.decisao || parecer.status_banco || '-';
+        formCancelamento.dataset.parecerId = parecer.parecer || parecer.id_parecer;
+        formCancelamento.dataset.temMulta = 'false';
         painel.hidden = false;
 
-        const campoJustificativa = document.getElementById('campo-justificativa-exclusao');
-        const justificativa = document.getElementById('justificativa-exclusao');
+        const campoJustificativa = document.getElementById('campo-justificativa-cancelamento');
+        const justificativa = document.getElementById('justificativa-cancelamento');
 
         if (campoJustificativa) campoJustificativa.hidden = false;
         if (justificativa) justificativa.disabled = false;
 
         verificarMultaParecer(parecer).then(temMulta => {
-            formExclusao.dataset.temMulta = String(temMulta);
-            const botaoConfirmar = formExclusao.querySelector('button[type="submit"]');
+            formCancelamento.dataset.temMulta = String(temMulta);
+            const botaoConfirmar = formCancelamento.querySelector('button[type="submit"]');
             if (botaoConfirmar) botaoConfirmar.disabled = temMulta;
 
             if (campoJustificativa) campoJustificativa.hidden = temMulta;
@@ -95,7 +95,7 @@
 
     formBusca?.addEventListener('submit', event => {
         event.preventDefault();
-        const busca = document.getElementById('busca-exclusao').value.trim().toLowerCase();
+        const busca = document.getElementById('busca-cancelamento').value.trim().toLowerCase();
         if (!busca) return render(pareceres);
         render(pareceres.filter(item =>
             String(item.parecer || item.id_parecer).toLowerCase().includes(busca) ||
@@ -103,27 +103,27 @@
         ));
     });
 
-    document.getElementById('limpar-busca-exclusao')?.addEventListener('click', () => {
-        document.getElementById('busca-exclusao').value = '';
+    document.getElementById('limpar-busca-cancelamento')?.addEventListener('click', () => {
+        document.getElementById('busca-cancelamento').value = '';
         render(pareceres);
     });
 
-    formExclusao?.addEventListener('submit', async event => {
+    formCancelamento?.addEventListener('submit', async event => {
         event.preventDefault();
         if (!['COORDENADOR', 'ADMINISTRADOR'].includes(perfil)) {
             if (window.abrirModal) await window.abrirModal('Somente Administrador ou Coordenador podem excluir pareceres.', {titulo:'Permissão insuficiente'});
             return;
         }
-        const justificativa = document.getElementById('justificativa-exclusao').value.trim();
-        if (formExclusao.dataset.temMulta === 'true') {
+        const justificativa = document.getElementById('justificativa-cancelamento').value.trim();
+        if (formCancelamento.dataset.temMulta === 'true') {
             if (window.abrirModal) await window.abrirModal('Não é possível excluir um parecer que já possui multa emitida.', { titulo: 'Exclusão bloqueada' });
             return;
         }
         if (!justificativa) return;
         const confirmado = window.confirmarModal ? await window.confirmarModal('O parecer será excluído e o auto retornará para Aguardando Parecer.', {titulo:'Confirmar exclusão', tipo:'danger'}) : confirm('Confirmar exclusão?');
         if (!confirmado) return;
-        const id = formExclusao.dataset.parecerId;
-        const resposta = await fetch(`/api/pareceres/${encodeURIComponent(id)}/excluir`, {
+        const id = formCancelamento.dataset.parecerId;
+        const resposta = await fetch(`/api/pareceres/${encodeURIComponent(id)}/cancelar`, {
             method:'PATCH', credentials:'include', headers:{'Content-Type':'application/json'},
             body:JSON.stringify({ justificativa })
         });
@@ -136,10 +136,10 @@
         location.assign('pesquisar-pareceres.html');
     });
 
-    document.getElementById('voltar-exclusao')?.addEventListener('click', () => location.assign('pesquisar-pareceres.html'));
+    document.getElementById('voltar-cancelamento')?.addEventListener('click', () => location.assign('pesquisar-pareceres.html'));
     carregar().catch(error => { mensagem.textContent = error.message; });
 
-    document.getElementById('busca-exclusao')?.addEventListener('input', event => {
+    document.getElementById('busca-cancelamento')?.addEventListener('input', event => {
         const busca = event.target.value.trim().toLowerCase();
         if (!busca) return render(pareceres);
         render(pareceres.filter(item =>
