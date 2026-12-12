@@ -49,14 +49,14 @@
 
             const alerta = painel.querySelector('.parecer-alert');
             if (!temMulta && alerta) {
-                alerta.innerHTML = '<strong><i class="fa-solid fa-triangle-exclamation"></i> Deseja realmente cancelar este parecer?</strong><p>O parecer terá status <b>Cancelado</b> e o auto retornará para <b>Aguardando Parecer</b>.</p>';
+                alerta.innerHTML = '<strong><i class="fa-solid fa-triangle-exclamation"></i> Deseja realmente excluir este parecer?</strong><p>O parecer terá status <b>Excluído</b> e o auto retornará para <b>Aguardando Parecer</b>.</p>';
             }
 
             if (temMulta) {
                 if (alerta) {
-                    alerta.innerHTML = '<strong><i class="fa-solid fa-triangle-exclamation"></i> Este parecer não pode ser cancelado.</strong><p>O auto selecionado já possui uma multa emitida. Cancele a multa primeiro.</p>';
+                    alerta.innerHTML = '<strong><i class="fa-solid fa-triangle-exclamation"></i> Este parecer não pode ser excluído.</strong><p>O auto selecionado já possui uma multa emitida. Cancele a multa primeiro.</p>';
                 }
-                if (window.abrirModal) window.abrirModal('Não é possível cancelar um parecer que já possui multa emitida.', { titulo: 'Cancelamento bloqueado' });
+                if (window.abrirModal) window.abrirModal('Não é possível excluir um parecer que já possui multa emitida.', { titulo: 'Exclusão bloqueada' });
             }
         }).catch(error => {
             console.error('Erro ao verificar multa:', error);
@@ -111,16 +111,16 @@
     formCancelamento?.addEventListener('submit', async event => {
         event.preventDefault();
         if (!['COORDENADOR', 'ADMINISTRADOR'].includes(perfil)) {
-            if (window.abrirModal) await window.abrirModal('Somente Administrador ou Coordenador podem cancelar pareceres.', {titulo:'Permissão insuficiente'});
+            if (window.abrirModal) await window.abrirModal('Somente Administrador ou Coordenador podem excluir pareceres.', {titulo:'Permissão insuficiente'});
             return;
         }
         const justificativa = document.getElementById('justificativa-cancelamento').value.trim();
         if (formCancelamento.dataset.temMulta === 'true') {
-            if (window.abrirModal) await window.abrirModal('Não é possível cancelar um parecer que já possui multa emitida.', { titulo: 'Cancelamento bloqueado' });
+            if (window.abrirModal) await window.abrirModal('Não é possível excluir um parecer que já possui multa emitida.', { titulo: 'Exclusão bloqueada' });
             return;
         }
         if (!justificativa) return;
-        const confirmado = window.confirmarModal ? await window.confirmarModal('O parecer será cancelado e o auto retornará para Aguardando Parecer.', {titulo:'Confirmar cancelamento', tipo:'danger'}) : confirm('Confirmar cancelamento?');
+        const confirmado = window.confirmarModal ? await window.confirmarModal('O parecer será excluído e o auto retornará para Aguardando Parecer.', {titulo:'Confirmar exclusão', tipo:'danger'}) : confirm('Confirmar exclusão?');
         if (!confirmado) return;
         const id = formCancelamento.dataset.parecerId;
         const resposta = await fetch(`/api/pareceres/${encodeURIComponent(id)}/cancelar`, {
@@ -129,10 +129,10 @@
         });
         const dados = await resposta.json();
         if (!resposta.ok) {
-            if (window.abrirModal) await window.abrirModal(dados.mensagem || 'Não foi possível cancelar.', {titulo:'Erro'});
+            if (window.abrirModal) await window.abrirModal(dados.mensagem || 'Não foi possível excluir.', {titulo:'Erro'});
             return;
         }
-        if (window.abrirModal) await window.abrirModal(dados.mensagem, {titulo:'Parecer cancelado'});
+        if (window.abrirModal) await window.abrirModal(dados.mensagem, {titulo:'Parecer excluído'});
         location.assign('pesquisar-pareceres.html');
     });
 

@@ -4,7 +4,7 @@
     let perfil = '';
 
     function badge(status) {
-        const classes = {Procedente:'badge-deferido', Improcedente:'badge-indeferido', Cancelado:'badge-cancelado', 'Aguardando Parecer':'parecer-badge-pendente'};
+        const classes = {Procedente:'badge-deferido', Improcedente:'badge-indeferido', Excluído:'badge-cancelado', Cancelado:'badge-cancelado', 'Aguardando Parecer':'parecer-badge-pendente'};
         return `<span class="${classes[status] || 'badge-cancelado'} parecer-badge">${status}</span>`;
     }
 
@@ -88,7 +88,10 @@
         render(dados.filter(item =>
             (!auto || String(item.numero_auto || item.id_auto || '').toLowerCase().includes(auto)) &&
             (!documento || String(item.documento || '').replace(/\D/g,'').includes(documento)) &&
-            (!status || (item.decisao || item.status_banco) === status)
+            (!status || (
+                (status === 'Excluído' && ['Excluído', 'Cancelado'].includes(item.decisao)) ||
+                (status !== 'Excluído' && (item.decisao || item.status_banco) === status)
+            ))
         ));
     });
 

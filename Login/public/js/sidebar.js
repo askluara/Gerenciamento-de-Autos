@@ -23,11 +23,11 @@
             ['/cadastro-infracao/cadastrar_infracao.html', 'Cadastrar Infração', 'fa-triangle-exclamation', 'cadastrar-infracao'],
             ['/cadastro-infracao/pesquisar_infracao.html', 'Pesquisar Infrações', 'fa-shield-halved', 'pesquisar-infracao']
         ]],
-        ['Pareceres', 'pareceres', [
-            ['/cadastro-parecer/pesquisar-pareceres.html', 'Pesquisar Pareceres', 'fa-file-lines', 'pesquisar-parecer'],
-            ['/cadastro-parecer/cadastrar-parecer.html', 'Cadastrar Parecer', 'fa-file-circle-plus', 'cadastrar-parecer', ['COORDENADOR', 'ADMINISTRADOR']],
-            ['/cadastro-parecer/editar-parecer.html', 'Editar Parecer', 'fa-pen-to-square', 'editar-parecer', ['COORDENADOR', 'ADMINISTRADOR']],
-            ['/cadastro-parecer/cancelar-parecer.html', 'Cancelar Parecer', 'fa-ban', 'cancelar-parecer', ['COORDENADOR', 'ADMINISTRADOR']]
+        ['Parecer do Auto', 'pareceres', [
+            ['/cadastro-parecer/pesquisar-pareceres.html', 'Pesquisar Parecer do Auto', 'fa-file-lines', 'pesquisar-parecer'],
+            ['/cadastro-parecer/cadastrar-parecer.html', 'Cadastrar Parecer do Auto', 'fa-file-circle-plus', 'cadastrar-parecer', ['COORDENADOR', 'ADMINISTRADOR']],
+            ['/cadastro-parecer/editar-parecer.html', 'Editar Parecer do Auto', 'fa-pen-to-square', 'editar-parecer', ['COORDENADOR', 'ADMINISTRADOR']],
+            ['/cadastro-parecer/cancelar-parecer.html', 'Excluir Parecer do Auto', 'fa-trash', 'cancelar-parecer', ['COORDENADOR', 'ADMINISTRADOR']]
         ]],
         ['Gerenciar Defesa', 'defesas', [
             ['/cadastro-defesa/registrar', 'Registrar Defesa', 'fa-file-circle-plus', 'registrar-defesa'],
