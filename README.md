@@ -74,8 +74,8 @@ O comando `npm start` inicia o servidor sem reinicio automatico. Reinicie o proc
 
 ## API de defesas (RF017–RF020)
 
-Aplique `cadastro-defesa/sql/005_liberar_defesas.sql` à base SIGAI. O mesmo script
-instala o módulo em uma base sem Defesa ou atualiza uma instalação existente.
+Em uma base SIGAI que já tenha o módulo de Defesas, aplique
+`cadastro-defesa/sql/005_edicao_e_situacao_defesa.sql` antes de publicar a atualização do aplicativo.
 As telas são servidas pelo Express em `/cadastro-defesa/registrar` e `/cadastro-defesa/gerenciar`.
 A migração pressupõe `auto_infracao.id_auto`, `defesa.data_envio` e a coluna
 `fk_auto_infracao_id_auto` em `defesa` e `parecer`. A função de cadastro gera
@@ -87,13 +87,13 @@ com perfil `ANALISTA` ou com `matricula_analista` em `credencial`.
 
 | Método e rota | Operação |
 | --- | --- |
-| `GET /api/defesas/autos` | Busca o auto por `numero_auto` ou `cpf_cnpj`. Sem filtros, lista a fila de autos aguardando defesa, sem defesa registrada e sem parecer. |
+| `GET /api/defesas/autos` | Busca o auto por `numero_auto` ou `cpf_cnpj`. Sem filtros, lista os autos aguardando defesa, sem defesa ativa e sem parecer. |
 | `GET /api/defesas` | Lista defesas. Aceita `numero_auto`, `cpf_cnpj`, `nome_contribuinte`, `data_inicio`, `data_fim` e `pagina`. Cada página retorna até 50 registros. |
 | `GET /api/defesas/:id` | Consulta os dados de uma defesa. |
 | `GET /api/defesas/:id/documento` | Baixa o anexo. |
 | `POST /api/defesas` | Registra a defesa. |
-| `PATCH /api/defesas/:id` | Atualiza `data_envio`, `observacoes` e/ou `documento`. |
-| `PATCH /api/defesas/:id/situacao` | Recebe `{"ativa": false}` para inativar ou `{"ativa": true}` para reativar. Disponível apenas para administradores e em processos sem parecer. |
+| `PATCH /api/defesas/:id` | Atualiza `data_envio` e `observacoes` e permite substituir o documento por um arquivo (`documento`) ou link (`url_defesa`). |
+| `PATCH /api/defesas/:id/situacao` | Recebe `{"ativa": false}` para inativar ou `{"ativa": true}` para reativar. Disponível para administradores. Se o processo estiver encerrado ou possuir parecer, a operação preserva a situação do auto e a decisão registrada da defesa. |
 
 As rotas exigem sessão de analista ou administrador. Envie o cadastro como JSON com
 `id_auto`, `data_envio` (AAAA-MM-DD), `documento` (objeto com `nome` e

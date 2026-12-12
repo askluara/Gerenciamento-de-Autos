@@ -3,6 +3,16 @@
 @import './theme.css';
 
 
+body[data-current-page="autos"] {
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+@media (min-width: 901px) {
+  body[data-current-page="autos"] #root {
+    margin-left: 260px;
+  }
+}
+
 @media print {
   @page {
     size: A4 portrait;

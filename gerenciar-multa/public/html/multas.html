@@ -63,19 +63,24 @@
                     </div>
 
                     <p class="fiscal-helper-text" style="text-align: center; margin-top: 15px;">
-                        Clique em um auto acima para configurar o vencimento e emitir a multa.
+                        Clique em um auto acima para configurar a dosimetria, o vencimento e emitir a multa.
                     </p>
 
                     <!-- Painel de Emissão -->
                     <div id="painel-emissao" class="painel-acao" hidden>
                         <span id="auto-selecionado-label" class="painel-label"></span>
+                        <p id="faixa-ufm-info" class="fiscal-helper-text" style="margin: 4px 0 12px;"></p>
                         <div class="painel-form-inline">
                             <div class="fiscal-field">
-                                <label>Valor Final (R$)</label>
-                                <input type="number" id="input-valor-emissao" step="0.01" min="0" required>
+                                <label for="input-ufms-emissao">Quantidade de UFMs</label>
+                                <input type="number" id="input-ufms-emissao" step="1" min="1" required>
                             </div>
                             <div class="fiscal-field">
-                                <label>Data de Vencimento</label>
+                                <label for="input-valor-emissao">Valor Final (R$)</label>
+                                <input type="number" id="input-valor-emissao" step="0.01" readonly tabindex="-1" style="background-color: #f1f5f9; color: #475569; cursor: not-allowed;">
+                            </div>
+                            <div class="fiscal-field">
+                                <label for="input-vencimento-emissao">Data de Vencimento</label>
                                 <input type="date" id="input-vencimento-emissao" required>
                             </div>
                         </div>
@@ -130,6 +135,7 @@
                                     <th>Código</th>
                                     <th>Nº do Auto</th>
                                     <th>Contribuinte</th>
+                                    <th>UFMs</th>
                                     <th>Valor (R$)</th>
                                     <th>Emissão</th>
                                     <th>Vencimento</th>
@@ -137,7 +143,7 @@
                                 </tr>
                             </thead>
                             <tbody id="tabela-multas">
-                                <tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando multas...</td></tr>
+                                <tr><td colspan="8" style="text-align: center; padding: 20px;">Carregando multas...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -149,20 +155,28 @@
                     <!-- Painel de Ações da Multa Selecionada -->
                     <div id="painel-acoes-multa" class="painel-acao" hidden>
                         <span id="multa-selecionada-label" class="painel-label"></span>
+                        <p id="multa-bloqueada-info" class="fiscal-helper-text" style="margin: 6px 0 12px; color: #b91c1c; font-weight: 500;" hidden></p>
 
-                        <!-- Edição rápida de valor e vencimento -->
-                        <div id="form-edicao-multa" class="painel-form-inline" hidden>
-                            <div class="fiscal-field">
-                                <label>Novo Valor (R$)</label>
-                                <input type="number" id="edit-valor-multa" step="0.01" min="0">
+                        <!-- Edição rápida de UFMs e vencimento -->
+                        <div id="form-edicao-multa" style="margin-bottom: 12px;" hidden>
+                            <p id="edit-faixa-ufm-info" class="fiscal-helper-text" style="margin: 0 0 10px;"></p>
+                            <div class="painel-form-inline">
+                                <div class="fiscal-field">
+                                    <label for="edit-ufms-multa">Quantidade de UFMs</label>
+                                    <input type="number" id="edit-ufms-multa" step="1" min="1" required>
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-valor-multa">Novo Valor (R$)</label>
+                                    <input type="number" id="edit-valor-multa" step="0.01" readonly tabindex="-1" style="background-color: #f1f5f9; color: #475569; cursor: not-allowed;">
+                                </div>
+                                <div class="fiscal-field">
+                                    <label for="edit-vencimento-multa">Novo Vencimento</label>
+                                    <input type="date" id="edit-vencimento-multa" required>
+                                </div>
+                                <button type="button" class="fiscal-button is-primary" id="btn-salvar-edicao-multa">
+                                    <i class="fa-solid fa-floppy-disk"></i> Salvar
+                                </button>
                             </div>
-                            <div class="fiscal-field">
-                                <label>Novo Vencimento</label>
-                                <input type="date" id="edit-vencimento-multa">
-                            </div>
-                            <button type="button" class="fiscal-button is-primary" id="btn-salvar-edicao-multa">
-                                <i class="fa-solid fa-floppy-disk"></i> Salvar
-                            </button>
                         </div>
 
                         <!-- Campo de motivo para cancelamento -->

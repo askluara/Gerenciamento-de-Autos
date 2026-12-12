@@ -5,6 +5,7 @@ let autosPendentes = [];
 let todasMultas = [];
 let autoSelecionado = null;
 let multaSelecionada = null;
+const VALOR_UFM_REAIS = 29.00;
 
 // =========================================================
 // INICIALIZAÇÃO E VALIDAÇÃO DE SESSÃO
@@ -67,10 +68,8 @@ function dataMaisDias(dias) {
     return d.toISOString().split('T')[0];
 }
 
-async function notificarSucesso(msg) {
-    if (typeof concluirAcao === 'function') {
-        await concluirAcao(msg);
-    } else if (typeof abrirModal === 'function') {
+function notificarSucesso(msg) {
+    if (typeof abrirModal === 'function') {
         abrirModal(msg);
     } else {
         alert(msg);
@@ -88,20 +87,19 @@ function notificarErro(msg) {
 // =========================================================
 // ABAS
 // =========================================================
-function configurarAbas() {
+function ativarAba(nomeAba) {
     const botoes = document.querySelectorAll('.multas-tab');
     const abaPendentes = document.getElementById('aba-pendentes');
     const abaEmitidas = document.getElementById('aba-emitidas');
 
-    botoes.forEach(btn => {
-        btn.addEventListener('click', () => {
-            botoes.forEach(b => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
+    botoes.forEach(b => b.classList.toggle('is-active', b.dataset.tab === nomeAba));
+    if (abaPendentes) abaPendentes.hidden = nomeAba !== 'pendentes';
+    if (abaEmitidas) abaEmitidas.hidden = nomeAba !== 'emitidas';
+}
 
-            const alvo = btn.dataset.tab;
-            abaPendentes.hidden = alvo !== 'pendentes';
-            abaEmitidas.hidden = alvo !== 'emitidas';
-        });
+function configurarAbas() {
+    document.querySelectorAll('.multas-tab').forEach(btn => {
+        btn.addEventListener('click', () => ativarAba(btn.dataset.tab));
     });
 }
 
@@ -137,13 +135,22 @@ function renderizarPendentes(lista) {
     }
 
     lista.forEach(auto => {
+        const possuiFaixaVariavel =
+            auto.ufm_minima !== null &&
+            auto.ufm_maxima !== null &&
+            auto.ufm_minima !== auto.ufm_maxima;
+
+        const textoUfm = possuiFaixaVariavel
+            ? `${auto.ufms} <small style="color: #64748b;">(${auto.ufm_minima} a ${auto.ufm_maxima})</small>`
+            : `${auto.ufms}`;
+
         const tr = document.createElement('tr');
         tr.dataset.id = auto.id_auto;
         tr.innerHTML = `
             <td><strong>${auto.numero_auto}</strong></td>
             <td>${auto.contribuinte}</td>
             <td>${auto.descricao_infracao}</td>
-            <td>${auto.ufms}</td>
+            <td>${textoUfm}</td>
             <td><strong>${formatarMoeda(auto.valor_calculado)}</strong></td>
             <td>${auto.status_processo || '-'}</td>
         `;
@@ -158,9 +165,32 @@ function selecionarAuto(auto) {
         tr.classList.toggle('is-selected', tr.dataset.id === String(auto.id_auto));
     });
 
+    const inputUfms = document.getElementById('input-ufms-emissao');
+    const inputValor = document.getElementById('input-valor-emissao');
+    const infoFaixa = document.getElementById('faixa-ufm-info');
+
+    const possuiFaixa = auto.ufm_minima !== null && auto.ufm_maxima !== null;
+    let ufmsIniciais = Number(auto.ufms || 0);
+
+    if (possuiFaixa) {
+        ufmsIniciais = ufmsIniciais > 0 ? ufmsIniciais : Number(auto.ufm_minima);
+        inputUfms.min = auto.ufm_minima;
+        inputUfms.max = auto.ufm_maxima;
+        inputUfms.value = ufmsIniciais;
+
+        infoFaixa.textContent = auto.ufm_minima === auto.ufm_maxima
+            ? `Penalidade fixa prevista no catálogo: ${auto.ufm_minima} UFM(s) × R$ 29,00.`
+            : `Faixa legal permitida pela infração: ${auto.ufm_minima} a ${auto.ufm_maxima} UFMs (1 UFM = R$ 29,00).`;
+    } else {
+        inputUfms.min = 1;
+        inputUfms.removeAttribute('max');
+        inputUfms.value = ufmsIniciais > 0 ? ufmsIniciais : '';
+        infoFaixa.textContent = 'Auto sem faixa de catálogo — informe a quantidade inteira de UFMs (1 UFM = R$ 29,00).';
+    }
+
     document.getElementById('auto-selecionado-label').textContent =
-        `Auto selecionado: ${auto.numero_auto} — ${auto.contribuinte} (${auto.ufms} UFMs)`;
-    document.getElementById('input-valor-emissao').value = Number(auto.valor_calculado || 0).toFixed(2);
+        `Auto selecionado: ${auto.numero_auto} — ${auto.contribuinte}`;
+    inputValor.value = (ufmsIniciais * VALOR_UFM_REAIS).toFixed(2);
     document.getElementById('input-vencimento-emissao').value = dataMaisDias(30);
     document.getElementById('painel-emissao').hidden = false;
 }
@@ -168,13 +198,22 @@ function selecionarAuto(auto) {
 async function emitirMulta() {
     if (!autoSelecionado) return;
 
-    const valor = document.getElementById('input-valor-emissao').value;
+    const ufmsRaw = document.getElementById('input-ufms-emissao').value;
     const data_vencimento = document.getElementById('input-vencimento-emissao').value;
 
-    if (!valor || Number(valor) <= 0) {
-        notificarErro('Informe um valor válido para a multa.');
+    const possuiFaixa = autoSelecionado.ufm_minima !== null && autoSelecionado.ufm_maxima !== null;
+    const ufms = ufmsRaw !== '' ? Number(ufmsRaw) : null;
+
+    if (!Number.isInteger(ufms) || ufms < 1) {
+        notificarErro('Informe uma quantidade inteira de UFMs maior ou igual a 1.');
         return;
     }
+
+    if (possuiFaixa && (ufms < autoSelecionado.ufm_minima || ufms > autoSelecionado.ufm_maxima)) {
+        notificarErro(`Informe um número inteiro de UFMs entre ${autoSelecionado.ufm_minima} e ${autoSelecionado.ufm_maxima}.`);
+        return;
+    }
+
     if (!data_vencimento) {
         notificarErro('Informe a data de vencimento da multa.');
         return;
@@ -187,7 +226,7 @@ async function emitirMulta() {
             credentials: 'include',
             body: JSON.stringify({
                 fk_auto_infracao_id_auto: autoSelecionado.id_auto,
-                valor: Number(valor),
+                ufms,
                 data_vencimento
             })
         });
@@ -197,9 +236,10 @@ async function emitirMulta() {
             throw new Error(err.mensagem || 'Erro ao emitir multa.');
         }
 
-        await notificarSucesso('Multa emitida com sucesso!');
         await carregarPendentes();
         await carregarMultas();
+        ativarAba('emitidas');
+        notificarSucesso('Multa emitida com sucesso!');
     } catch (erro) {
         console.error(erro);
         notificarErro(`❌ ${erro.message}`);
@@ -219,7 +259,7 @@ async function carregarMultas() {
     } catch (erro) {
         console.error(erro);
         if (tbody) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: red;">Erro ao carregar multas emitidas.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: red;">Erro ao carregar multas emitidas.</td></tr>';
         }
     }
 }
@@ -233,7 +273,7 @@ function renderizarMultas(lista) {
     document.getElementById('painel-acoes-multa').hidden = true;
 
     if (!lista || lista.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 20px;">Nenhuma multa encontrada.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 20px;">Nenhuma multa encontrada.</td></tr>';
         return;
     }
 
@@ -245,12 +285,22 @@ function renderizarMultas(lista) {
                 ? 'status-cancelada'
                 : 'status-emitida';
 
+        const possuiFaixaVariavel =
+            multa.ufm_minima !== null &&
+            multa.ufm_maxima !== null &&
+            multa.ufm_minima !== multa.ufm_maxima;
+
+        const textoUfm = possuiFaixaVariavel
+            ? `${multa.ufms} <small style="color: #64748b;">(${multa.ufm_minima} a ${multa.ufm_maxima})</small>`
+            : `${multa.ufms ?? '-'}`;
+
         const tr = document.createElement('tr');
         tr.dataset.id = multa.id_multa;
         tr.innerHTML = `
             <td><strong>${multa.id_multa}</strong></td>
             <td>${multa.numero_auto || '-'}</td>
             <td>${multa.contribuinte || '-'}</td>
+            <td>${textoUfm}</td>
             <td><strong>${formatarMoeda(multa.valor)}</strong></td>
             <td>${formatarData(multa.data_emissao)}</td>
             <td>${formatarData(multa.data_vencimento)}</td>
@@ -267,8 +317,23 @@ function selecionarMulta(multa) {
         tr.classList.toggle('is-selected', tr.dataset.id === String(multa.id_multa));
     });
 
+    const statusAtual = multa.status || 'Emitida';
+    const isEmitida = statusAtual === 'Emitida';
+
     document.getElementById('multa-selecionada-label').textContent =
-        `Selecionada: ${multa.id_multa} (Auto ${multa.numero_auto}) — ${multa.contribuinte} | Status: ${multa.status || 'Emitida'}`;
+        `Selecionada: ${multa.id_multa} (Auto ${multa.numero_auto}) — ${multa.contribuinte} | Status: ${statusAtual}`;
+
+    const avisoBloqueio = document.getElementById('multa-bloqueada-info');
+    if (avisoBloqueio) {
+        avisoBloqueio.hidden = isEmitida;
+        avisoBloqueio.textContent = isEmitida
+            ? ''
+            : `Esta multa está com status "${statusAtual}" e não pode mais ser editada, paga ou cancelada.`;
+    }
+
+    document.getElementById('btn-marcar-paga').hidden = !isEmitida;
+    document.getElementById('btn-abrir-edicao-multa').hidden = !isEmitida;
+    document.getElementById('btn-abrir-cancelamento-multa').hidden = !isEmitida;
 
     document.getElementById('form-edicao-multa').hidden = true;
     document.getElementById('form-cancelamento-multa').hidden = true;
@@ -277,6 +342,11 @@ function selecionarMulta(multa) {
 
 async function atualizarMulta(payload, mensagemSucesso) {
     if (!multaSelecionada) return;
+
+    if ((multaSelecionada.status || 'Emitida') !== 'Emitida') {
+        notificarErro(`Não é possível alterar uma multa com status "${multaSelecionada.status}".`);
+        return;
+    }
 
     try {
         const resp = await fetch(`/api/multas/${multaSelecionada.id_multa}`, {
@@ -291,9 +361,9 @@ async function atualizarMulta(payload, mensagemSucesso) {
             throw new Error(err.mensagem || 'Erro ao atualizar multa.');
         }
 
-        await notificarSucesso(mensagemSucesso);
         await carregarMultas();
         await carregarPendentes();
+        notificarSucesso(mensagemSucesso);
     } catch (erro) {
         console.error(erro);
         notificarErro(`❌ ${erro.message}`);
@@ -310,6 +380,14 @@ function configurarEventos() {
         autoSelecionado = null;
         document.querySelectorAll('#tabela-pendentes tr').forEach(tr => tr.classList.remove('is-selected'));
         document.getElementById('painel-emissao').hidden = true;
+    });
+
+    document.getElementById('input-ufms-emissao')?.addEventListener('input', (e) => {
+        const qtd = Number(e.target.value || 0);
+        const inputValor = document.getElementById('input-valor-emissao');
+        if (inputValor && qtd >= 0) {
+            inputValor.value = (qtd * VALOR_UFM_REAIS).toFixed(2);
+        }
     });
 
     // Filtros da tabela de multas
@@ -344,22 +422,84 @@ function configurarEventos() {
 
     // Abrir Edição
     document.getElementById('btn-abrir-edicao-multa')?.addEventListener('click', () => {
-        if (!multaSelecionada) return;
+        if (!multaSelecionada || (multaSelecionada.status || 'Emitida') !== 'Emitida') return;
         document.getElementById('form-cancelamento-multa').hidden = true;
-        document.getElementById('edit-valor-multa').value = Number(multaSelecionada.valor || 0).toFixed(2);
+
+        const inputUfms = document.getElementById('edit-ufms-multa');
+        const inputValor = document.getElementById('edit-valor-multa');
+        const infoFaixa = document.getElementById('edit-faixa-ufm-info');
+
+        const possuiFaixa = multaSelecionada.ufm_minima !== null && multaSelecionada.ufm_maxima !== null;
+        const ufmsAtuais = Number(multaSelecionada.ufms || 0);
+
+        if (possuiFaixa) {
+            const ufmsIniciais = Number.isInteger(ufmsAtuais) && ufmsAtuais > 0
+                ? ufmsAtuais
+                : Number(multaSelecionada.ufm_minima);
+
+            inputUfms.min = multaSelecionada.ufm_minima;
+            inputUfms.max = multaSelecionada.ufm_maxima;
+            inputUfms.value = ufmsIniciais;
+            inputValor.value = (ufmsIniciais * VALOR_UFM_REAIS).toFixed(2);
+
+            infoFaixa.textContent = multaSelecionada.ufm_minima === multaSelecionada.ufm_maxima
+                ? `Penalidade fixa prevista no catálogo: ${multaSelecionada.ufm_minima} UFM(s) × R$ 29,00.`
+                : `Faixa legal permitida pela infração: ${multaSelecionada.ufm_minima} a ${multaSelecionada.ufm_maxima} UFMs (1 UFM = R$ 29,00).`;
+        } else {
+            const ufmsIniciais = ufmsAtuais > 0 ? Math.max(1, Math.round(ufmsAtuais)) : 1;
+            inputUfms.min = 1;
+            inputUfms.removeAttribute('max');
+            inputUfms.value = ufmsIniciais;
+            inputValor.value = (ufmsIniciais * VALOR_UFM_REAIS).toFixed(2);
+
+            infoFaixa.textContent = 'Multa legada sem faixa de catálogo — informe a quantidade inteira de UFMs (1 UFM = R$ 29,00).';
+        }
+
         document.getElementById('edit-vencimento-multa').value = (multaSelecionada.data_vencimento || '').split('T')[0];
         document.getElementById('form-edicao-multa').hidden = false;
     });
 
+    document.getElementById('edit-ufms-multa')?.addEventListener('input', (e) => {
+        const qtd = Number(e.target.value || 0);
+        const inputValor = document.getElementById('edit-valor-multa');
+        if (inputValor && qtd >= 0) {
+            inputValor.value = (qtd * VALOR_UFM_REAIS).toFixed(2);
+        }
+    });
+
     document.getElementById('btn-salvar-edicao-multa')?.addEventListener('click', () => {
-        const valor = document.getElementById('edit-valor-multa').value;
+        if (!multaSelecionada) return;
+
+        const ufmsRaw = document.getElementById('edit-ufms-multa').value;
         const data_vencimento = document.getElementById('edit-vencimento-multa').value;
-        atualizarMulta({ valor: Number(valor), data_vencimento }, 'Multa atualizada com sucesso!');
+
+        const possuiFaixa = multaSelecionada.ufm_minima !== null && multaSelecionada.ufm_maxima !== null;
+        const ufms = ufmsRaw !== '' ? Number(ufmsRaw) : null;
+
+        if (!Number.isInteger(ufms) || ufms < 1) {
+            notificarErro('Informe uma quantidade inteira de UFMs maior ou igual a 1.');
+            return;
+        }
+
+        if (possuiFaixa && (ufms < multaSelecionada.ufm_minima || ufms > multaSelecionada.ufm_maxima)) {
+            notificarErro(`Informe um número inteiro de UFMs entre ${multaSelecionada.ufm_minima} e ${multaSelecionada.ufm_maxima}.`);
+            return;
+        }
+
+        if (!data_vencimento) {
+            notificarErro('Informe uma data de vencimento válida.');
+            return;
+        }
+
+        atualizarMulta(
+            { ufms, data_vencimento },
+            'Multa atualizada com sucesso!'
+        );
     });
 
     // Abrir Cancelamento
     document.getElementById('btn-abrir-cancelamento-multa')?.addEventListener('click', () => {
-        if (!multaSelecionada) return;
+        if (!multaSelecionada || (multaSelecionada.status || 'Emitida') !== 'Emitida') return;
         document.getElementById('form-edicao-multa').hidden = true;
         document.getElementById('input-motivo-cancelamento').value = multaSelecionada.motivo_cancelamento || '';
         document.getElementById('form-cancelamento-multa').hidden = false;

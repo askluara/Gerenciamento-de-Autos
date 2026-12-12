@@ -1,14 +1,23 @@
 (function () {
-    const CACHE_KEY = 'sigai-sidebar-permissions-v4';
+    const CACHE_KEY = 'sigai-sidebar-permissions-v6';
+    const semPermissoes = { fiscais: false, contribuintes: false, infracoes: false, pareceres: false, multas: false, defesas: false };
     const grupos = [
         ['Autos de Infração', null, [
             ['/home', 'Dashboard', 'fa-house', 'dashboard'],
-            ['/autos-ui/', 'Autos', 'fa-file-lines', 'autos']
+            ['/autos-ui/#cadastrar', 'Cadastrar Auto', 'fa-file-circle-plus', 'cadastrar-auto', ['FISCAL', 'ADMINISTRADOR']],
+            ['/autos-ui/', 'Pesquisar Autos', 'fa-magnifying-glass', 'autos', ['FISCAL', 'COORDENADOR', 'ADMINISTRADOR']]
         ]],
-        ['Fiscais', 'fiscais', [
-            ['/cadastro-fiscal/Cadastro-fiscal.html', 'Cadastrar Fiscal', 'fa-user-plus', 'cadastrar'],
-            ['/cadastro-fiscal/pesquisar-fiscal.html', 'Pesquisar Fiscais', 'fa-user-gear', 'pesquisar'],
-            ['/cadastro-fiscal/editar-fiscal.html', 'Editar/Inativar', 'fa-user-pen', 'editar']
+        ['Administração', null, [
+            ['Fiscais', 'fiscais', [
+                ['/cadastro-fiscal/Cadastro-fiscal.html', 'Cadastrar Fiscal', 'fa-user-plus', 'cadastrar'],
+                ['/cadastro-fiscal/pesquisar-fiscal.html', 'Pesquisar Fiscais', 'fa-user-gear', 'pesquisar'],
+                ['/cadastro-fiscal/editar-fiscal.html', 'Editar/Inativar', 'fa-user-pen', 'editar']
+            ]],
+            ['Contribuintes', 'contribuintes', [
+                ['/cadastro-contribuinte/cadastrar_contribuinte.html', 'Cadastrar Contribuinte', 'fa-user-plus', 'cadastrar-contribuinte'],
+                ['/cadastro-contribuinte/pesquisar_contribuinte.html', 'Pesquisar Contribuintes', 'fa-magnifying-glass', 'pesquisar-contribuinte'],
+                ['/cadastro-contribuinte/editar_excluir_contribuinte.html', 'Gerenciar Contribuintes', 'fa-user-pen', 'editar-contribuinte', ['ADMINISTRADOR']]
+            ]]
         ]],
         ['Infrações', 'infracoes', [
             ['/cadastro-infracao/cadastrar_infracao.html', 'Cadastrar Infração', 'fa-triangle-exclamation', 'cadastrar-infracao'],
@@ -35,39 +44,38 @@
         try {
             const cache = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
             const permissoes = cache?.permissoes;
-            if (typeof permissoes?.fiscais === 'boolean'
-                && typeof permissoes?.infracoes === 'boolean'
-                && typeof permissoes?.pareceres === 'boolean'
-                && typeof permissoes?.defesas === 'boolean'
-                && typeof permissoes?.multas === 'boolean') {
+            if (Object.keys(semPermissoes).every(chave => typeof permissoes?.[chave] === 'boolean')) {
                 perfilEmCache = cache?.perfil || '';
                 return permissoes;
             }
         } catch (error) {
             try { sessionStorage.removeItem(CACHE_KEY); } catch {}
         }
-        return { fiscais: false, infracoes: false, pareceres: false, gerirPareceres: false, multas: false, defesas: false };
+        return semPermissoes;
+    }
+
+    function renderizarLinks(links, page) {
+        const visiveis = links.filter(([, , , , perfis]) => !perfis || perfis.includes(perfilEmCache));
+        return `<ul class="sidebar-menu">${visiveis.map(([url, nome, icone, chave]) => {
+            const classeAtiva = page === chave ? 'class="active" aria-current="page"' : '';
+            return `<li><a href="${url}" ${classeAtiva}><span class="sidebar-icon"><i class="fa-solid ${icone}" aria-hidden="true"></i></span>${nome}</a></li>`;
+        }).join('')}</ul>`;
     }
 
     function renderizarMenu(aside, page, permissoes) {
-        const gruposPermitidos = grupos.filter(([, permissao]) => !permissao || permissoes[permissao]);
-        aside.querySelector('.sidebar-nav').innerHTML = gruposPermitidos.map(([titulo, , links]) => {
-            const linksVisiveis = links.filter(([, , , , perfilPermitido]) => {
-                if (!perfilPermitido) return true;
-                return Array.isArray(perfilPermitido) ? perfilPermitido.includes(perfilEmCache) : perfilPermitido === perfilEmCache;
-            });
-            const lista = `<ul class="sidebar-menu">${linksVisiveis.map(([url, nome, icone, chave]) => {
-                const classeIcone = icone.includes(' ') ? icone : 'fa-solid ' + icone;
-                const classeAtiva = page === chave ? 'class="active" aria-current="page"' : '';
-                return '<li><a href="' + url + '" ' + classeAtiva + '><span class="sidebar-icon"><i class="' + classeIcone + '" aria-hidden="true"></i></span>' + nome + '</a></li>';
-            }).join('')}</ul>`;
-
-            if (titulo === 'Fiscais') {
-                const aberto = links.some(([, , , chave]) => chave === page);
-                return `<details class="sidebar-section sidebar-admin" ${aberto ? 'open' : ''}><summary class="sidebar-section-title">Administração<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div class="sidebar-subsection-title">Fiscais</div>${lista}</details>`;
+        const nav = aside.querySelector('.sidebar-nav');
+        const administracaoAberta = nav.querySelector('.sidebar-admin')?.open;
+        nav.innerHTML = grupos.map(([titulo, permissao, itens]) => {
+            if (permissao && !permissoes[permissao]) return '';
+            if (titulo === 'Administração') {
+                const secoes = itens.filter(([, chave]) => permissoes[chave]);
+                if (!secoes.length) return '';
+                const aberto = administracaoAberta || secoes.some(([, , links]) => links.some(([, , , chave]) => chave === page));
+                const conteudo = secoes.map(([nome, , links]) =>
+                    `<div class="sidebar-subsection-title">${nome}</div>${renderizarLinks(links, page)}`).join('');
+                return `<details class="sidebar-section sidebar-admin" ${aberto ? 'open' : ''}><summary class="sidebar-section-title">${titulo}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>${conteudo}</details>`;
             }
-
-            return `<div class="sidebar-section"><div class="sidebar-section-title">${titulo}</div>${lista}</div>`;
+            return `<div class="sidebar-section"><div class="sidebar-section-title">${titulo}</div>${renderizarLinks(itens, page)}</div>`;
         }).join('');
     }
 
@@ -80,7 +88,12 @@
         aside.innerHTML = '<div class="sidebar-header"><span>SIGAI - Autos de Infração </span><button class="sidebar-toggle" type="button" aria-label="Abrir menu" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i></button></div><nav class="sidebar-nav"></nav>';
 
         let permissoesAtuais = lerPermissoesEmCache();
-        renderizarMenu(aside, page, permissoesAtuais);
+        const emAutos = document.body.dataset.currentPage === 'autos';
+        const paginaAtual = () => emAutos && location.hash === '#cadastrar'
+            && ['FISCAL', 'ADMINISTRADOR'].includes(perfilEmCache) ? 'cadastrar-auto' : page;
+        const atualizarMenu = () => renderizarMenu(aside, paginaAtual(), permissoesAtuais);
+        atualizarMenu();
+        if (emAutos) window.addEventListener('hashchange', atualizarMenu);
         target.prepend(aside);
 
         const toggle = aside.querySelector('.sidebar-toggle');
@@ -110,17 +123,14 @@
                     try { sessionStorage.removeItem(CACHE_KEY); } catch {}
                     return;
                 }
-                const permissoes = sessao.permissoes || { fiscais: false, infracoes: false, pareceres: false, gerirPareceres: false, multas: false, defesas: false };
                 perfilEmCache = sessao.usuario?.perfil || '';
-                try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ permissoes, perfil: perfilEmCache })); } catch {}
-                if (permissoes.fiscais !== permissoesAtuais.fiscais
-                    || permissoes.infracoes !== permissoesAtuais.infracoes
-                    || permissoes.pareceres !== permissoesAtuais.pareceres
-                    || permissoes.multas !== permissoesAtuais.multas
-                    || permissoes.defesas !== permissoesAtuais.defesas) {
-                    permissoesAtuais = permissoes;
-                }
-                renderizarMenu(aside, page, permissoesAtuais);
+                permissoesAtuais = {
+                    ...semPermissoes,
+                    ...sessao.permissoes,
+                    contribuintes: sessao.permissoes?.contribuintes ?? ['FISCAL', 'ADMINISTRADOR'].includes(perfilEmCache)
+                };
+                try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ permissoes: permissoesAtuais, perfil: perfilEmCache })); } catch {}
+                atualizarMenu();
             })
             .catch(error => console.error('Não foi possível atualizar as permissões do menu:', error));
 

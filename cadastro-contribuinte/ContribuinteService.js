@@ -77,6 +77,15 @@ class ContribuinteService {
         const codigo = erro && erro.code;
         const mensagem = String((erro && erro.message) || '');
 
+        if (['PGRST204', '42703'].includes(codigo)
+            && /\bcontribuinte\b/i.test(mensagem)
+            && /\b(ativo|cep|email|telefone)\b/i.test(mensagem)) {
+            return {
+                status: 503,
+                mensagem: 'O cadastro de contribuintes precisa de uma atualização no banco. Aplique a migração 001_gerenciar_contribuinte.sql no Supabase.'
+            };
+        }
+
         switch (codigo) {
             case '23505': {
                 const doc = /cnpj/i.test(mensagem) ? 'CNPJ' : (/cpf/i.test(mensagem) ? 'CPF' : null);

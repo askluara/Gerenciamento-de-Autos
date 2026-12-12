@@ -55,6 +55,19 @@ async function carregarEstatisticas() {
     }
 }
 
+// Nomes de status exibidos na pesquisa de autos (autos-ui), para manter as duas telas iguais
+const STATUS_EXIBICAO = {
+    'Em Aberto': 'Aguardando Defesa',
+    'Defesa Apresentada': 'Em Defesa',
+    'Em Julgamento': 'Em Parecer',
+    'Encerrado com Multa': 'Multa Emitida'
+};
+
+// Data sem fuso: evita que 'AAAA-MM-DD' (UTC) apareça com um dia a menos no horário do Brasil
+function formatarDataAuto(valor) {
+    return valor ? new Date(`${String(valor).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—';
+}
+
 // Criação de função para tabela com dados recentes dos autos de infração
 async function carregarAutosRecentes() {
     try {
@@ -75,9 +88,9 @@ async function carregarAutosRecentes() {
         <td><a href="#">${auto.protocolo}</a></td>
         <td>${auto.contribuinte}</td>
         <td>${auto.cpf_cnpj}</td>
-        <td>${new Date(auto.data).toLocaleDateString('pt-BR')}</td>
+        <td>${formatarDataAuto(auto.data)}</td>
         <td>${auto.tipo_infracao}</td>
-        <td><span class="badge badge-${auto.status.toLowerCase().replace(/\s+/g, '-')}">${auto.status}</span></td>
+        <td><span class="badge badge-${auto.status.toLowerCase().replace(/\s+/g, '-')}">${STATUS_EXIBICAO[auto.status] || auto.status}</span></td>
       `;
             tbody.appendChild(tr);
         });
