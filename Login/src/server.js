@@ -2302,12 +2302,19 @@ app.post('/api/multas', protegerRota, protegerPerfil('FISCAL', 'ADMINISTRADOR'),
             return res.status(409).json({ mensagem: 'Este auto já possui uma multa emitida.' });
         }
 
-        const { count, error: erroContagem } = await supabase
-            .from('multa')
-            .select('*', { count: 'exact', head: true });
-        if (erroContagem) throw erroContagem;
-        const novoId = `MUL-${String((count || 0) + 1).padStart(3, '0')}`;
-        const hoje = new Date().toISOString().split('T')[0];
+        const { data: multasIds, error: erroIds } = await supabase
+         .from('multa')
+         .select('id_multa');
+     if (erroIds) throw erroIds;
+
+     const maiorNumero = (multasIds || []).reduce((max, item) => {
+         const match = String(item.id_multa || '').match(/^MUL-(\d+)$/i);
+         const num = match ? Number(match[1]) : 0;
+         return num > max ? num : max;
+     }, 0);
+
+     const novoId = `MUL-${String(maiorNumero + 1).padStart(3, '0')}`;
+     const hoje = new Date().toISOString().split('T')[0];
 
         const novaMulta = {
             id_multa: novoId,
